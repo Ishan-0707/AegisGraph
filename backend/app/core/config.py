@@ -53,6 +53,21 @@ class Settings(BaseSettings):
     git_clone_timeout_seconds: int = Field(default=60, ge=5, le=300)
     allowed_repo_hosts: list[str] = Field(default_factory=list)
 
+    # Vulnerability & Threat Intelligence settings (Phase 4)
+    nvd_api_key: str | None = Field(default=None, repr=False)
+    nvd_api_base_url: str = Field(default="https://services.nvd.nist.gov/rest/json/cves/2.0")
+    cisa_kev_feed_url: str = Field(
+        default="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+    )
+    first_epss_api_base_url: str = Field(default="https://api.first.org/data/v1/epss")
+    mitre_attack_stix_url: str = Field(
+        default="https://raw.githubusercontent.com/mitre/cti/master/enterprise-attack/enterprise-attack.json"
+    )
+    intel_http_timeout_seconds: int = Field(default=20, ge=2, le=120)
+    intel_cache_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+    nvd_rate_limit_delay_seconds: float = Field(default=0.7, ge=0.0, le=30.0)
+    intel_sync_max_cves_per_run: int = Field(default=50, ge=1, le=500)
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:

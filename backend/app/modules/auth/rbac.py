@@ -32,6 +32,10 @@ class Permission(StrEnum):
     ARTIFACT_UPLOAD = "artifact:upload"
     FINDING_READ = "finding:read"
 
+    VULN_READ = "vuln:read"
+    VULN_TRIAGE = "vuln:triage"
+    INTEL_SYNC = "intel:sync"
+
     AUDIT_READ = "audit:read"
 
 
@@ -51,6 +55,9 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.SCAN_CANCEL,
             Permission.ARTIFACT_UPLOAD,
             Permission.FINDING_READ,
+            Permission.VULN_READ,
+            Permission.VULN_TRIAGE,
+            Permission.INTEL_SYNC,
             Permission.AUDIT_READ,
         }
     ),
@@ -66,6 +73,9 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.SCAN_CANCEL,
             Permission.ARTIFACT_UPLOAD,
             Permission.FINDING_READ,
+            Permission.VULN_READ,
+            Permission.VULN_TRIAGE,
+            Permission.INTEL_SYNC,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -75,6 +85,7 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.ASSET_READ,
             Permission.SCAN_READ,
             Permission.FINDING_READ,
+            Permission.VULN_READ,
         }
     ),
 }
