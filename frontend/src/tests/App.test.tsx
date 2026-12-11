@@ -69,6 +69,12 @@ const MOCK_INFO: SystemInfoResponse = {
       phase: 5,
       key: "graph",
       name: "Graph Infrastructure & Relationship Intelligence",
+      status: "active",
+    },
+    {
+      phase: 6,
+      key: "attack_paths",
+      name: "Attack Path Analysis & Risk Engine",
       status: "not_implemented",
     },
   ],
@@ -200,8 +206,8 @@ describe("AegisGraph App Foundation & Auth Guard", () => {
       expect(screen.getByText("Backend Connected")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("link", { name: /topology graph/i }));
-    expect(screen.getByText("Topology Graph Is Not Yet Implemented")).toBeInTheDocument();
-    expect(screen.getByText("Scheduled · Phase 5")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: /attack paths/i }));
+    expect(screen.getByText("Attack Paths Is Not Yet Implemented")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled · Phase 6")).toBeInTheDocument();
   });
 });
