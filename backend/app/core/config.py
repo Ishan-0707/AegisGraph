@@ -76,6 +76,12 @@ class Settings(BaseSettings):
     demo_user_full_name: str = Field(default="Demo Security Lead", min_length=2)
     demo_workspace_name: str = Field(default="AegisGraph Demo Environment", min_length=2)
 
+    # Phase 7 ML/DL Threat Detection settings (CPU-only execution)
+    ml_storage_dir: str = Field(default="/var/lib/aegisgraph/ingestion/ml_models")
+    ml_min_unsupervised_samples: int = Field(default=10, ge=5, le=1000)
+    ml_min_supervised_samples: int = Field(default=24, ge=10, le=5000)
+    ml_default_contamination: float = Field(default=0.12, ge=0.01, le=0.49)
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:

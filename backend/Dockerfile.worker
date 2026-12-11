@@ -39,7 +39,7 @@ RUN ARCH="$(dpkg --print-architecture)" \
     && chmod +x /usr/local/bin/trivy
 
 COPY pyproject.toml ./
-RUN mkdir -p app && pip install --default-timeout=120 ".[dev]" semgrep
+RUN mkdir -p app && pip install --default-timeout=180 --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]" semgrep
 
 RUN semgrep --version && osv-scanner --version && trivy --version
 

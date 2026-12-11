@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY pyproject.toml ./
-RUN mkdir -p app && pip install --default-timeout=60 ".[dev]"
+RUN mkdir -p app && pip install --retries 5 --default-timeout=180 --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]"
 
 COPY app ./app
 COPY alembic.ini ./

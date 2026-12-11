@@ -42,6 +42,11 @@ class Permission(StrEnum):
     ATTACK_PATH_READ = "attack_path:read"
     ATTACK_PATH_MANAGE = "attack_path:manage"
 
+    TELEMETRY_READ = "telemetry:read"
+    TELEMETRY_INGEST = "telemetry:ingest"
+    ML_READ = "ml:read"
+    ML_OPERATE = "ml:operate"
+
     AUDIT_READ = "audit:read"
 
 
@@ -68,6 +73,10 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.GRAPH_SYNC,
             Permission.ATTACK_PATH_READ,
             Permission.ATTACK_PATH_MANAGE,
+            Permission.TELEMETRY_READ,
+            Permission.TELEMETRY_INGEST,
+            Permission.ML_READ,
+            Permission.ML_OPERATE,
             Permission.AUDIT_READ,
         }
     ),
@@ -90,6 +99,10 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.GRAPH_SYNC,
             Permission.ATTACK_PATH_READ,
             Permission.ATTACK_PATH_MANAGE,
+            Permission.TELEMETRY_READ,
+            Permission.TELEMETRY_INGEST,
+            Permission.ML_READ,
+            Permission.ML_OPERATE,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -102,6 +115,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.VULN_READ,
             Permission.GRAPH_READ,
             Permission.ATTACK_PATH_READ,
+            Permission.TELEMETRY_READ,
+            Permission.ML_READ,
         }
     ),
 }
