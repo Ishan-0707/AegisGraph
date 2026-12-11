@@ -175,3 +175,23 @@ This log records phase completions, architectural decisions, database migrations
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**17 passed across 8 test files**), and `npm run build`: all passed.
   - Alembic downgrade `0006 -> 0005 -> upgrade head`, `docker compose config --quiet`, root infra tests (**2 passed**), and live HTTP `200` checks: all verified.
   - Browser QA note: Chrome DevTools remote debugging was not active (`DevToolsActivePort` missing), recorded as pending live-browser verification.
+
+
+---
+
+## Local Demo Account & Development-Only Auto Sign-In (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **Config & Strict Production Safeguards (`app/core/config.py`, `.env.example`, `docker-compose.yml`):**
+    - Added `DEMO_SEED_ENABLED`, `DEV_AUTO_LOGIN_ENABLED`, `DEMO_USER_EMAIL` (`demo@aegisgraph.example`), `DEMO_USER_PASSWORD` (`repr=False`), `DEMO_USER_FULL_NAME`, and `DEMO_WORKSPACE_NAME`.
+    - Validator rejects `dev_auto_login_enabled=true` or `demo_seed_enabled=true` whenever `APP_ENV` is `staging` or `production`; runtime helper enforces `APP_ENV == "development"` and `DEV_AUTO_LOGIN_ENABLED == True`.
+  - **Idempotent Demo Seed Bootstrap (`app/modules/auth/demo_seed.py`, `app/main.py`):**
+    - PostgreSQL advisory-locked bootstrap creates `demo@aegisgraph.example` with Owner membership on `AegisGraph Demo Environment` (`slug="aegisgraph-demo"`) and populates realistic seeded assets (`demo-seed` tagged), SBOM scan/findings, canonical KEV/EPSS vulnerabilities, knowledge graph topology, Tier-1 crown jewel, and pre-computed attack paths, clearly distinguished from live observations.
+  - **Auto Sign-In Flow (`app/modules/auth/router.py`, `service.py`, `frontend/src/features/auth/AuthContext.tsx`, `frontend/src/lib/api/auth.ts`):**
+    - `POST /api/v1/auth/dev-auto-login` returns `404` unless `APP_ENV=development` and `DEV_AUTO_LOGIN_ENABLED=true`, issues real JWT access tokens + rotated `HttpOnly` refresh cookies, logs `auth.dev_auto_login.success` without credentials, and lets `AuthContext` preserve sessions across reloads, avoid auto-login loops after explicit logout (`sessionStorage` flag), and keep normal login/registration intact.
+- **Verification Results (2026-12-12):**
+  - `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **51 passed, 0 failed**.
+  - Backend API `pytest -v` (`RUN_INFRA_TESTS=1`): **50 passed, 1 skipped**.
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**18 passed across 9 test files**), and `npm run build`: all passed.
+  - Live HTTP verification: `POST /api/v1/auth/dev-auto-login` -> `200`, `POST /api/v1/auth/refresh` -> `200`, `demo@aegisgraph.example` (`owner` on `aegisgraph-demo`, `3` attack paths), `http://localhost:5173/` -> `200`.
