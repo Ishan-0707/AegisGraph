@@ -93,7 +93,7 @@ export function FoundationDashboardPage({
         title="AegisGraph Control Overview"
         description="Live infrastructure health, active workspace inventory status, and Phase 1–10 module readiness."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "Overview" }]}
-        badge={{ label: "Phase 2 · Workspaces & Assets", tone: "info" }}
+        badge={{ label: "Phase 3 · Security Ingestion", tone: "info" }}
         actions={
           <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -226,20 +226,28 @@ export function FoundationDashboardPage({
             </SurfaceCard>
 
             <SurfaceCard
-              title="Security Assessments & Attack Intelligence"
-              subtitle="Scanners, threat feeds, and graph intelligence"
+              title="Vulnerability Enrichment & Attack Intelligence"
+              subtitle="Threat feeds, graph topology, and attack paths"
               className="lg:col-span-3"
             >
               <EmptyState
-                title="Scanners & Graph Modules Scheduled for Phases 3–6"
-                description="Authentication, multi-workspace RBAC, manual asset inventory, and audit logging are active in Phase 2. Semgrep/OSV/Trivy scanning (Phase 3), NVD/KEV/EPSS enrichment (Phase 4), and Cytoscape attack-path analysis (Phases 5–6) will populate here next."
+                title="Threat Enrichment & Graph Modules Scheduled for Phases 4–6"
+                description="Authentication, multi-workspace RBAC, manual asset inventory, and Semgrep/OSV-Scanner/Trivy ingestion are active. NVD/KEV/EPSS threat enrichment (Phase 4), Cytoscape topology (Phase 5), and attack-path analysis (Phase 6) activate next."
                 action={
-                  <Link
-                    to="/assets"
-                    className="inline-flex h-8 items-center rounded-md border border-accent-primary/40 bg-accent-primary/15 px-3 text-xs font-medium text-accent-primary hover:bg-accent-primary/25"
-                  >
-                    Manage Workspace Assets
-                  </Link>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Link
+                      to="/scans"
+                      className="inline-flex h-8 items-center rounded-md border border-accent-primary/40 bg-accent-primary/15 px-3 text-xs font-medium text-accent-primary hover:bg-accent-primary/25"
+                    >
+                      Open Security Scans
+                    </Link>
+                    <Link
+                      to="/assets"
+                      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-interactive"
+                    >
+                      Manage Assets
+                    </Link>
+                  </div>
                 }
               />
             </SurfaceCard>

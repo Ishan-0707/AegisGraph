@@ -11,6 +11,9 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { FoundationDashboardPage } from "@/features/dashboard/FoundationDashboardPage";
+import { FindingDetailPage } from "@/features/findings/FindingDetailPage";
+import { FindingsPage } from "@/features/findings/FindingsPage";
+import { ScansPage } from "@/features/scans/ScansPage";
 import { FutureModulePlaceholderPage } from "@/features/system/FutureModulePlaceholderPage";
 import { SystemHealthPage } from "@/features/system/SystemHealthPage";
 import { useSystemHealth } from "@/features/system/useSystemHealth";
@@ -39,6 +42,9 @@ function ProtectedShellRoutes() {
           <Route path="/workspaces/members" element={<WorkspaceMembersPage />} />
           <Route path="/workspaces/settings" element={<WorkspaceSettingsPage />} />
           <Route path="/audit-logs" element={<AuditLogsPage />} />
+          <Route path="/scans" element={<ScansPage />} />
+          <Route path="/findings" element={<FindingsPage />} />
+          <Route path="/findings/:findingId" element={<FindingDetailPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}
