@@ -4,11 +4,15 @@ import {
   Boxes,
   FileSearch,
   GitBranch,
+  Layers,
   LayoutDashboard,
   Network,
   Radar,
+  ScrollText,
+  Settings,
   ShieldAlert,
   SlidersHorizontal,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -17,7 +21,7 @@ export interface NavItem {
   label: string;
   path: string;
   icon: LucideIcon;
-  group: "Foundation" | "Intelligence" | "Operations";
+  group: "Platform" | "Workspace" | "Intelligence" | "Operations";
   phase: number;
   implemented: boolean;
   summary: string;
@@ -26,33 +30,73 @@ export interface NavItem {
 export const PLATFORM_NAV_ITEMS: NavItem[] = [
   {
     id: "dashboard",
-    label: "Foundation Preview",
+    label: "Overview",
     path: "/",
     icon: LayoutDashboard,
-    group: "Foundation",
+    group: "Platform",
     phase: 1,
     implemented: true,
-    summary: "Live backend, PostgreSQL, pgvector, and Redis connectivity overview.",
+    summary: "Live backend health, active workspace summary, and module readiness.",
   },
   {
     id: "system-health",
     label: "System & Runtime",
     path: "/system/health",
     icon: Activity,
-    group: "Foundation",
+    group: "Platform",
     phase: 1,
     implemented: true,
     summary: "Live dependency probes, runtime versions, and module readiness.",
   },
   {
     id: "assets",
-    label: "Assets & Crown Jewels",
+    label: "Asset Inventory",
     path: "/assets",
     icon: Boxes,
-    group: "Foundation",
+    group: "Workspace",
     phase: 2,
-    implemented: false,
-    summary: "Workspace asset inventory, exposure flags, and criticality classification.",
+    implemented: true,
+    summary: "Manually registered cybersecurity assets scoped to the active workspace.",
+  },
+  {
+    id: "workspaces",
+    label: "Workspaces",
+    path: "/workspaces",
+    icon: Layers,
+    group: "Workspace",
+    phase: 2,
+    implemented: true,
+    summary: "Tenant workspace creation, switching, and default workspace preferences.",
+  },
+  {
+    id: "members",
+    label: "Members & RBAC",
+    path: "/workspaces/members",
+    icon: Users,
+    group: "Workspace",
+    phase: 2,
+    implemented: true,
+    summary: "Workspace memberships and Owner/Admin/Analyst/Viewer role assignment.",
+  },
+  {
+    id: "workspace-settings",
+    label: "Workspace Settings",
+    path: "/workspaces/settings",
+    icon: Settings,
+    group: "Workspace",
+    phase: 2,
+    implemented: true,
+    summary: "Workspace metadata, archival, and deletion safeguards.",
+  },
+  {
+    id: "audit-logs",
+    label: "Audit Logs",
+    path: "/audit-logs",
+    icon: ScrollText,
+    group: "Workspace",
+    phase: 2,
+    implemented: true,
+    summary: "Permission-controlled security and administrative audit trail.",
   },
   {
     id: "scans",

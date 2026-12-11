@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 import { PLATFORM_NAV_ITEMS, type NavItem } from "../navigation";
 
-const GROUPS: NavItem["group"][] = ["Foundation", "Intelligence", "Operations"];
+const GROUPS: NavItem["group"][] = ["Platform", "Workspace", "Intelligence", "Operations"];
 
 export interface SidebarProps {
   collapsed: boolean;
@@ -33,7 +33,7 @@ export function Sidebar({
                 AegisGraph
               </div>
               <div className="truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">
-                Foundation · v0.1
+                Phase 2 · v0.1
               </div>
             </div>
           ) : null}

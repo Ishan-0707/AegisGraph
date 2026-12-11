@@ -39,30 +39,84 @@ export function getApiBaseUrl(): string {
   ).replace(/\/+$/, "");
 }
 
+let accessTokenProvider: (() => string | null) | null = null;
+let refreshHandler: (() => Promise<string | null>) | null = null;
+
+export function registerAuthHandlers(handlers: {
+  getAccessToken: () => string | null;
+  refreshAccessToken: () => Promise<string | null>;
+}): void {
+  accessTokenProvider = handlers.getAccessToken;
+  refreshHandler = handlers.refreshAccessToken;
+}
+
 export interface RequestOptions extends RequestInit {
   allowStatuses?: number[];
   timeoutMs?: number;
+  skipAuth?: boolean;
+  skipRefreshRetry?: boolean;
+  json?: unknown;
 }
 
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<{ status: number; data: T }> {
-  const { allowStatuses = [], timeoutMs = 8000, headers, ...fetchInit } = options;
+  const {
+    allowStatuses = [],
+    timeoutMs = 8000,
+    headers,
+    skipAuth = false,
+    skipRefreshRetry = false,
+    json,
+    body,
+    ...fetchInit
+  } = options;
   const url = `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
-  const controller = new AbortController();
-  const timeoutHandle = setTimeout(() => controller.abort(), timeoutMs);
+  const execute = async (tokenOverride?: string | null) => {
+    const controller = new AbortController();
+    const timeoutHandle = setTimeout(() => controller.abort(), timeoutMs);
+    const mergedHeaders = new Headers(headers);
+    mergedHeaders.set("Accept", "application/json");
+    if (json !== undefined && !mergedHeaders.has("Content-Type")) {
+      mergedHeaders.set("Content-Type", "application/json");
+    }
+    const token = tokenOverride ?? (skipAuth ? null : accessTokenProvider?.() ?? null);
+    if (token && !mergedHeaders.has("Authorization")) {
+      mergedHeaders.set("Authorization", `Bearer ${token}`);
+    }
+
+    try {
+      return await fetch(url, {
+        ...fetchInit,
+        credentials: "include",
+        signal: controller.signal,
+        headers: mergedHeaders,
+        body: json !== undefined ? JSON.stringify(json) : body,
+      });
+    } finally {
+      clearTimeout(timeoutHandle);
+    }
+  };
 
   try {
-    const response = await fetch(url, {
-      ...fetchInit,
-      signal: controller.signal,
-      headers: {
-        Accept: "application/json",
-        ...headers,
-      },
-    });
+    let response = await execute();
+
+    if (
+      response.status === 401 &&
+      !skipAuth &&
+      !skipRefreshRetry &&
+      refreshHandler &&
+      !path.startsWith("/api/v1/auth/refresh") &&
+      !path.startsWith("/api/v1/auth/login") &&
+      !path.startsWith("/api/v1/auth/register")
+    ) {
+      const renewedToken = await refreshHandler();
+      if (renewedToken) {
+        response = await execute(renewedToken);
+      }
+    }
 
     const isAllowed = response.ok || allowStatuses.includes(response.status);
     const contentType = response.headers.get("content-type") ?? "";
@@ -100,7 +154,5 @@ export async function apiRequest<T>(
         code: "network_error",
       },
     );
-  } finally {
-    clearTimeout(timeoutHandle);
   }
 }

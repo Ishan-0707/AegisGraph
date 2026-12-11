@@ -3,35 +3,53 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/app/layout/AppShell";
 import { PLATFORM_NAV_ITEMS } from "@/app/navigation";
 import { ErrorBoundary } from "@/design-system/components";
+import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
+import { AssetsPage } from "@/features/assets/AssetsPage";
+import { AuditLogsPage } from "@/features/audit/AuditLogsPage";
+import { AuthProvider } from "@/features/auth/AuthContext";
+import { LoginPage } from "@/features/auth/LoginPage";
+import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
+import { RegisterPage } from "@/features/auth/RegisterPage";
 import { FoundationDashboardPage } from "@/features/dashboard/FoundationDashboardPage";
 import { FutureModulePlaceholderPage } from "@/features/system/FutureModulePlaceholderPage";
 import { SystemHealthPage } from "@/features/system/SystemHealthPage";
 import { useSystemHealth } from "@/features/system/useSystemHealth";
+import { WorkspaceMembersPage } from "@/features/workspaces/WorkspaceMembersPage";
+import { WorkspaceSettingsPage } from "@/features/workspaces/WorkspaceSettingsPage";
+import { WorkspacesPage } from "@/features/workspaces/WorkspacesPage";
 
-export function AppRoutes() {
+function ProtectedShellRoutes() {
   const telemetry = useSystemHealth();
   const futureModules = PLATFORM_NAV_ITEMS.filter((item) => !item.implemented);
 
   return (
-    <AppShell
-      health={telemetry.health}
-      healthLoading={telemetry.isLoading}
-      healthError={telemetry.error}
-      onRefreshHealth={() => void telemetry.refresh()}
-    >
-      <Routes>
-        <Route path="/" element={<FoundationDashboardPage telemetry={telemetry} />} />
-        <Route path="/system/health" element={<SystemHealthPage telemetry={telemetry} />} />
-        {futureModules.map((mod) => (
-          <Route
-            key={mod.id}
-            path={mod.path}
-            element={<FutureModulePlaceholderPage module={mod} />}
-          />
-        ))}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </AppShell>
+    <ProtectedRoute>
+      <AppShell
+        health={telemetry.health}
+        healthLoading={telemetry.isLoading}
+        healthError={telemetry.error}
+        onRefreshHealth={() => void telemetry.refresh()}
+      >
+        <Routes>
+          <Route path="/" element={<FoundationDashboardPage telemetry={telemetry} />} />
+          <Route path="/system/health" element={<SystemHealthPage telemetry={telemetry} />} />
+          <Route path="/assets" element={<AssetsPage />} />
+          <Route path="/assets/:assetId" element={<AssetDetailPage />} />
+          <Route path="/workspaces" element={<WorkspacesPage />} />
+          <Route path="/workspaces/members" element={<WorkspaceMembersPage />} />
+          <Route path="/workspaces/settings" element={<WorkspaceSettingsPage />} />
+          <Route path="/audit-logs" element={<AuditLogsPage />} />
+          {futureModules.map((mod) => (
+            <Route
+              key={mod.id}
+              path={mod.path}
+              element={<FutureModulePlaceholderPage module={mod} />}
+            />
+          ))}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AppShell>
+    </ProtectedRoute>
   );
 }
 
@@ -39,7 +57,13 @@ export function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <AppRoutes />
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/*" element={<ProtectedShellRoutes />} />
+          </Routes>
+        </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>
   );
