@@ -93,7 +93,7 @@ export function FoundationDashboardPage({
         title="AegisGraph Control Overview"
         description="Live infrastructure health, active workspace inventory status, and Phase 1–10 module readiness."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "Overview" }]}
-        badge={{ label: "Phase 3 · Security Ingestion", tone: "info" }}
+        badge={{ label: "Phase 4 · Threat Intel", tone: "info" }}
         actions={
           <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -231,21 +231,21 @@ export function FoundationDashboardPage({
               className="lg:col-span-3"
             >
               <EmptyState
-                title="Threat Enrichment & Graph Modules Scheduled for Phases 4–6"
-                description="Authentication, multi-workspace RBAC, manual asset inventory, and Semgrep/OSV-Scanner/Trivy ingestion are active. NVD/KEV/EPSS threat enrichment (Phase 4), Cytoscape topology (Phase 5), and attack-path analysis (Phase 6) activate next."
+                title="Graph Topology & Attack Paths Scheduled for Phases 5–6"
+                description="Authentication, multi-workspace RBAC, manual asset inventory, Semgrep/OSV-Scanner/Trivy ingestion, and NVD/KEV/EPSS/ATT&CK vulnerability intelligence are active. Cytoscape topology (Phase 5) and attack-path analysis (Phase 6) activate next."
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
                     <Link
-                      to="/scans"
+                      to="/vulnerabilities"
                       className="inline-flex h-8 items-center rounded-md border border-accent-primary/40 bg-accent-primary/15 px-3 text-xs font-medium text-accent-primary hover:bg-accent-primary/25"
                     >
-                      Open Security Scans
+                      Open Vulnerability Intel
                     </Link>
                     <Link
-                      to="/assets"
+                      to="/scans"
                       className="inline-flex h-8 items-center rounded-md border border-border-strong bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-interactive"
                     >
-                      Manage Assets
+                      Open Security Scans
                     </Link>
                   </div>
                 }

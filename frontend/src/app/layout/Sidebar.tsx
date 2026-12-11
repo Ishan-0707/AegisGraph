@@ -33,7 +33,7 @@ export function Sidebar({
                 AegisGraph
               </div>
               <div className="truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">
-                Phase 3 · v0.1
+                Phase 4 · v0.1
               </div>
             </div>
           ) : null}

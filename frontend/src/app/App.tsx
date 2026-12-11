@@ -17,6 +17,8 @@ import { ScansPage } from "@/features/scans/ScansPage";
 import { FutureModulePlaceholderPage } from "@/features/system/FutureModulePlaceholderPage";
 import { SystemHealthPage } from "@/features/system/SystemHealthPage";
 import { useSystemHealth } from "@/features/system/useSystemHealth";
+import { VulnerabilitiesPage } from "@/features/vulnerabilities/VulnerabilitiesPage";
+import { VulnerabilityDetailPage } from "@/features/vulnerabilities/VulnerabilityDetailPage";
 import { WorkspaceMembersPage } from "@/features/workspaces/WorkspaceMembersPage";
 import { WorkspaceSettingsPage } from "@/features/workspaces/WorkspaceSettingsPage";
 import { WorkspacesPage } from "@/features/workspaces/WorkspacesPage";
@@ -45,6 +47,8 @@ function ProtectedShellRoutes() {
           <Route path="/scans" element={<ScansPage />} />
           <Route path="/findings" element={<FindingsPage />} />
           <Route path="/findings/:findingId" element={<FindingDetailPage />} />
+          <Route path="/vulnerabilities" element={<VulnerabilitiesPage />} />
+          <Route path="/vulnerabilities/:vulnId" element={<VulnerabilityDetailPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}

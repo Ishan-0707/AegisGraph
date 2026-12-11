@@ -125,7 +125,7 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
     icon: ShieldAlert,
     group: "Intelligence",
     phase: 4,
-    implemented: false,
+    implemented: true,
     summary: "Deduplicated findings enriched with NVD, CISA KEV, FIRST EPSS, and ATT&CK.",
   },
   {
