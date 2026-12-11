@@ -1,0 +1,80 @@
+"""Centralized workspace Role-Based Access Control (RBAC) policy."""
+
+from enum import StrEnum
+
+
+class WorkspaceRole(StrEnum):
+    """Workspace membership roles ordered from highest to lowest privilege."""
+
+    OWNER = "owner"
+    ADMIN = "admin"
+    ANALYST = "analyst"
+    VIEWER = "viewer"
+
+
+class Permission(StrEnum):
+    """Granular workspace permissions enforced on backend routes."""
+
+    WORKSPACE_READ = "workspace:read"
+    WORKSPACE_UPDATE = "workspace:update"
+    WORKSPACE_DELETE_OR_ARCHIVE = "workspace:delete_or_archive"
+
+    MEMBER_READ = "member:read"
+    MEMBER_MANAGE = "member:manage"
+
+    ASSET_READ = "asset:read"
+    ASSET_WRITE = "asset:write"
+    ASSET_DELETE = "asset:delete"
+
+    AUDIT_READ = "audit:read"
+
+
+ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
+    WorkspaceRole.OWNER: frozenset(Permission),
+    WorkspaceRole.ADMIN: frozenset(
+        {
+            Permission.WORKSPACE_READ,
+            Permission.WORKSPACE_UPDATE,
+            Permission.MEMBER_READ,
+            Permission.MEMBER_MANAGE,
+            Permission.ASSET_READ,
+            Permission.ASSET_WRITE,
+            Permission.ASSET_DELETE,
+            Permission.AUDIT_READ,
+        }
+    ),
+    WorkspaceRole.ANALYST: frozenset(
+        {
+            Permission.WORKSPACE_READ,
+            Permission.MEMBER_READ,
+            Permission.ASSET_READ,
+            Permission.ASSET_WRITE,
+            Permission.ASSET_DELETE,
+        }
+    ),
+    WorkspaceRole.VIEWER: frozenset(
+        {
+            Permission.WORKSPACE_READ,
+            Permission.MEMBER_READ,
+            Permission.ASSET_READ,
+        }
+    ),
+}
+
+
+def has_permission(role: str | WorkspaceRole, permission: Permission) -> bool:
+    """Return True if the given role grants the requested permission."""
+    try:
+        parsed = role if isinstance(role, WorkspaceRole) else WorkspaceRole(role)
+    except ValueError:
+        return False
+    return permission in ROLE_PERMISSIONS[parsed]
+
+
+def can_manage_target_role(actor_role: WorkspaceRole, target_role: WorkspaceRole) -> bool:
+    """Enforce privilege hierarchy: only owners may assign, modify, or remove owners."""
+    if actor_role == WorkspaceRole.OWNER:
+        return True
+    if actor_role == WorkspaceRole.ADMIN:
+        return target_role != WorkspaceRole.OWNER
+    return False

@@ -3,8 +3,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_DEFAULT_JWT_SECRET = "aegisgraph-local-dev-only-jwt-secret-change-in-prod-32bytes"
 
 
 class Settings(BaseSettings):
@@ -31,6 +33,14 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://aegisgraph:change_me_local_dev_only@localhost:5434/aegisgraph"
     )
     redis_url: str = Field(default="redis://localhost:6379/0")
+
+    jwt_secret_key: str = Field(default=_DEV_DEFAULT_JWT_SECRET, min_length=32)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    access_token_expire_minutes: int = Field(default=15, ge=1, le=120)
+    refresh_token_expire_days: int = Field(default=7, ge=1, le=90)
+    refresh_cookie_name: str = Field(default="aegisgraph_refresh_token", min_length=3)
+    cookie_secure: bool = False
+    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
     @field_validator("api_v1_prefix")
     @classmethod
@@ -63,6 +73,16 @@ class Settings(BaseSettings):
         if not (cleaned.startswith("redis://") or cleaned.startswith("rediss://")):
             raise ValueError("redis_url must use redis:// or rediss:// scheme")
         return cleaned
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Disallow default JWT secret outside development/test environments."""
+        if (
+            self.app_env in ("staging", "production")
+            and self.jwt_secret_key == _DEV_DEFAULT_JWT_SECRET
+        ):
+            raise ValueError("JWT_SECRET_KEY must be explicitly set in staging/production")
+        return self
 
 
 @lru_cache
