@@ -62,7 +62,7 @@ PLATFORM_MODULES: tuple[PlatformModuleInfo, ...] = (
         phase=7,
         key="ml_detection",
         name="ML/DL Threat Detection & Behavioral Analytics",
-        status="not_implemented",
+        status="active",
     ),
     PlatformModuleInfo(
         phase=8,
@@ -130,8 +130,8 @@ def get_system_info(settings: Settings, engine: Engine) -> SystemInfoResponse:
         version=settings.app_version,
         environment=settings.app_env,
         api_version="v1",
-        current_phase=6,
-        phase_name="Attack Path Analysis & Risk Engine",
+        current_phase=7,
+        phase_name="ML/DL Threat Detection & Behavioral Analytics",
         timestamp=health.timestamp,
         runtime=RuntimeInfo(
             python_version=platform.python_version(),

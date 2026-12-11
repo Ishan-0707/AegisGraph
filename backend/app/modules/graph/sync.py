@@ -14,6 +14,7 @@ from app.modules.assets.models import Asset
 from app.modules.auth.models import User
 from app.modules.graph.models import GraphEdge, GraphNode, GraphSyncRun
 from app.modules.ingestion.models import AssetPackage, IngestionArtifact, SecurityFinding
+from app.modules.ml_detection.models import ThreatDetection
 from app.modules.vuln_intel.models import VulnerabilityFinding, VulnerabilityObservation
 from app.modules.workspaces.models import Workspace, WorkspaceMembership
 
@@ -637,6 +638,49 @@ def sync_workspace_graph(
                     evidence_ref=f"artifact:{sf.artifact_id}",
                     observed_at=sf.detected_at,
                 )
+
+        # 7b. Evidence-backed high-confidence ML threat detections linked to workspace assets
+        detections = db.scalars(
+            select(ThreatDetection).where(
+                ThreatDetection.workspace_id == workspace_id,
+                ThreatDetection.triage_status != "false_positive",
+                ThreatDetection.asset_id.is_not(None),
+                ThreatDetection.confidence >= 0.7,
+                ThreatDetection.aegis_risk_score >= 50.0,
+            )
+        ).all()
+        for det in detections:
+            if det.asset_id not in asset_node_by_id:
+                continue
+            d_nid = ensure_node(
+                node_key=f"detection:{det.id}",
+                entity_type="detection",
+                display_name=det.title[:160],
+                source_table="threat_detections",
+                source_id=str(det.id),
+                attributes={
+                    "severity": det.severity,
+                    "signal_kind": det.signal_kind,
+                    "anomaly_score": det.anomaly_score,
+                    "calibrated_probability": det.calibrated_probability,
+                    "aegis_risk_score": det.aegis_risk_score,
+                    "is_synthetic_demo": det.is_synthetic_demo,
+                },
+                provenance={
+                    "detection_source": det.detection_source,
+                    "fingerprint": det.fingerprint,
+                },
+            )
+            ensure_edge(
+                d_nid,
+                asset_node_by_id[det.asset_id],
+                relationship_type="TRIGGERED",
+                classification="inferred",
+                confidence=round(float(det.confidence), 3),
+                provenance_source=f"ml:{det.detection_source}",
+                evidence_ref=f"threat_detection:{det.id}",
+                observed_at=det.last_detected_at,
+            )
 
         # 8. Reconcile deactivated/removed records cleanly (mark stale nodes/edges inactive)
         active_node_ids = set(node_ids_by_key.values())

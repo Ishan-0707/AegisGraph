@@ -3,9 +3,9 @@
 import hashlib
 import logging
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -27,6 +27,17 @@ from app.modules.ingestion.models import (
     ScanJob,
     ScannerExecution,
     SecurityFinding,
+)
+from app.modules.ml_detection.models import MLModelVersion, MLTrainingRun, SecurityEvent
+from app.modules.ml_detection.schemas import (
+    RunDetectionRequest,
+    SecurityEventIn,
+    TelemetryIngestRequest,
+)
+from app.modules.ml_detection.service import (
+    execute_threat_detection,
+    execute_training_run,
+    ingest_telemetry_events,
 )
 from app.modules.vuln_intel.dedup import upsert_canonical_from_security_finding
 from app.modules.workspaces.models import Workspace, WorkspaceMembership
@@ -487,6 +498,104 @@ def seed_demo_environment(db: Session, *, settings: Settings) -> tuple[User, Wor
     db.add(run)
     db.flush()
     execute_attack_path_analysis(db, run=run, auto_detect_entry_points=True)
+
+    # Seed explicitly labeled synthetic demo telemetry, train ML/DL baseline & score detections
+    existing_ml_events = int(
+        db.scalar(
+            select(func.count(SecurityEvent.id)).where(SecurityEvent.workspace_id == workspace.id)
+        )
+        or 0
+    )
+    if existing_ml_events == 0:
+        base_ts = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+        syn_events: list[SecurityEventIn] = []
+        # 24 normal daytime baseline events distributed across 6 days (09:00-16:00 UTC)
+        for idx in range(24):
+            actor = ["svc-checkout", "alice.ops@demo.example", "bob.sre@demo.example"][idx % 3]
+            asset_choice = [gw.id, auth_svc.id, ledger_db.id][idx % 3]
+            day_offset = idx // 4
+            hour_offset = idx % 4
+            syn_events.append(
+                SecurityEventIn(
+                    event_source="auth" if idx % 2 == 0 else "api",
+                    event_type="auth.login.succeeded" if idx % 2 == 0 else "api.token.verified",
+                    actor_identifier=actor,
+                    source_ip=f"10.10.2.{10 + (idx % 4)}",
+                    target_resource=f"service/{['gateway', 'auth', 'ledger'][idx % 3]}",
+                    asset_id=asset_choice,
+                    action="auth.session.create" if idx % 2 == 0 else "api.read",
+                    outcome="success",
+                    severity_hint="info",
+                    is_synthetic=True,
+                    label=0,
+                    event_timestamp=base_ts
+                    + timedelta(days=day_offset, hours=hour_offset, minutes=(idx * 7) % 45),
+                    raw_payload={"demo_seeded": True, "cohort": "baseline"},
+                )
+            )
+        # 12 off-hours anomalous bursts distributed across Days 2, 3, 5, and 6 (02:00 UTC)
+        burst_days = [1, 1, 1, 2, 2, 2, 4, 4, 4, 5, 5, 5]
+        for idx in range(12):
+            is_priv_burst = idx >= 7
+            ev_type = "net.lateral_scan" if is_priv_burst else "auth.credential_stuffing"
+            tgt_res = "db/ledger-prod" if is_priv_burst else "service/internal-auth"
+            syn_events.append(
+                SecurityEventIn(
+                    event_source="network" if is_priv_burst else "auth",
+                    event_type=ev_type,
+                    actor_identifier="svc-untrusted-ext",
+                    source_ip=f"198.51.100.{40 + (idx % 5)}",
+                    target_resource=tgt_res,
+                    asset_id=gw.id if idx < 4 else auth_svc.id,
+                    action="auth.login.attempt" if not is_priv_burst else "net.port.probe",
+                    outcome="failure" if idx % 5 != 4 else "denied",
+                    severity_hint="critical" if is_priv_burst else "high",
+                    is_synthetic=True,
+                    label=1,
+                    event_timestamp=datetime(2026, 12, 1, 2, 5, tzinfo=UTC)
+                    + timedelta(days=burst_days[idx], minutes=(idx % 3) * 4),
+                    raw_payload={"demo_seeded": True, "cohort": "synthetic_anomaly"},
+                )
+            )
+        ingest_telemetry_events(
+            db,
+            workspace_id=workspace.id,
+            actor_user_id=user.id,
+            actor_email=user.email,
+            payload=TelemetryIngestRequest(events=syn_events),
+            provenance_source="demo_seed_synthetic",
+        )
+
+    active_ml_count = int(
+        db.scalar(
+            select(func.count(MLModelVersion.id)).where(
+                MLModelVersion.workspace_id == workspace.id,
+                MLModelVersion.is_active.is_(True),
+            )
+        )
+        or 0
+    )
+    if active_ml_count == 0:
+        ml_run = MLTrainingRun(
+            workspace_id=workspace.id,
+            triggered_by=user.id,
+            model_family="all",
+            status="queued",
+        )
+        db.add(ml_run)
+        db.flush()
+        execute_training_run(db, run=ml_run, contamination=0.22, epochs=25)
+        execute_threat_detection(
+            db,
+            workspace_id=workspace.id,
+            request=RunDetectionRequest(
+                max_events=100,
+                anomaly_threshold=0.52,
+                probability_threshold=0.52,
+                run_async=False,
+            ),
+        )
+        sync_workspace_graph(db, workspace_id=workspace.id, triggered_by=user.id)
 
     record_audit_event(
         db,
