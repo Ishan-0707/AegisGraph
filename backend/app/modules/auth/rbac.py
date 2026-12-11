@@ -39,6 +39,9 @@ class Permission(StrEnum):
     GRAPH_READ = "graph:read"
     GRAPH_SYNC = "graph:sync"
 
+    ATTACK_PATH_READ = "attack_path:read"
+    ATTACK_PATH_MANAGE = "attack_path:manage"
+
     AUDIT_READ = "audit:read"
 
 
@@ -63,6 +66,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.INTEL_SYNC,
             Permission.GRAPH_READ,
             Permission.GRAPH_SYNC,
+            Permission.ATTACK_PATH_READ,
+            Permission.ATTACK_PATH_MANAGE,
             Permission.AUDIT_READ,
         }
     ),
@@ -83,6 +88,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.INTEL_SYNC,
             Permission.GRAPH_READ,
             Permission.GRAPH_SYNC,
+            Permission.ATTACK_PATH_READ,
+            Permission.ATTACK_PATH_MANAGE,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -94,6 +101,7 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.FINDING_READ,
             Permission.VULN_READ,
             Permission.GRAPH_READ,
+            Permission.ATTACK_PATH_READ,
         }
     ),
 }
