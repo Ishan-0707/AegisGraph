@@ -43,6 +43,7 @@ from app.modules.ingestion.scanners import (
     run_trivy,
 )
 from app.modules.ingestion.validators import safe_extract_archive
+from app.modules.vuln_intel import models as _vuln_intel_models  # noqa: F401
 from app.modules.workspaces import models as _workspaces_models  # noqa: F401
 
 logger = logging.getLogger("aegisgraph.worker")
@@ -434,6 +435,39 @@ def execute_scan_job_sync(db, *, scan_job_id: uuid.UUID, settings: Any) -> str:
         },
     )
     db.commit()
+
+    # Phase 4 canonical deduplication & async enrichment dispatch (non-blocking if offline)
+    if job.status in ("completed", "completed_with_errors") and total_findings > 0:
+        try:
+            from app.modules.vuln_intel.dedup import sync_workspace_findings_to_canonical
+            from app.modules.vuln_intel.models import IntelSyncRun
+
+            canon_list, _ = sync_workspace_findings_to_canonical(
+                db, workspace_id=job.workspace_id, scan_job_id=job.id
+            )
+            cves_to_enrich = sorted(
+                {
+                    c
+                    for v in canon_list
+                    for c in (v.cve_ids or [])
+                    if isinstance(c, str) and c.upper().startswith("CVE-")
+                }
+            )
+            db.commit()
+            if cves_to_enrich and settings.app_env != "test":
+                sync_run = IntelSyncRun(
+                    workspace_id=job.workspace_id,
+                    triggered_by=job.created_by,
+                    provider="all",
+                    status="queued",
+                    requested_cve_ids=cves_to_enrich[: settings.intel_sync_max_cves_per_run],
+                )
+                db.add(sync_run)
+                db.commit()
+                celery_app.send_task("aegisgraph.run_intel_sync", args=[str(sync_run.id), False])
+        except Exception:  # noqa: BLE001
+            logger.warning("Post-scan canonical dedup/enrichment deferred for job %s", scan_job_id)
+
     return job.status
 
 

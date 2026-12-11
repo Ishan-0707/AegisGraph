@@ -289,6 +289,11 @@ def update_asset(
             status_code=409,
         ) from exc
 
+    if "criticality" in changed_fields or "environment" in changed_fields:
+        from app.modules.vuln_intel.service import recalculate_asset_vulnerabilities
+
+        recalculate_asset_vulnerabilities(db, asset=asset)
+
     if changed_fields:
         record_audit_event(
             db,
