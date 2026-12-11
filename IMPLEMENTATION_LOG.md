@@ -195,3 +195,29 @@ This log records phase completions, architectural decisions, database migrations
   - Backend API `pytest -v` (`RUN_INFRA_TESTS=1`): **50 passed, 1 skipped**.
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**18 passed across 9 test files**), and `npm run build`: all passed.
   - Live HTTP verification: `POST /api/v1/auth/dev-auto-login` -> `200`, `POST /api/v1/auth/refresh` -> `200`, `demo@aegisgraph.example` (`owner` on `aegisgraph-demo`, `3` attack paths), `http://localhost:5173/` -> `200`.
+
+---
+
+## Phase 7: ML/DL Threat Detection & Behavioral Analytics (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **Telemetry Ingestion & Chronological Feature Engineering (`app/modules/ml_detection/features.py`, `service.py`):**
+    - Normalized `security_events` ingestion via JSON batch (`POST /telemetry/ingest`), bounded CSV upload (`POST /telemetry/ingest-csv`, max 2 MB / 500 rows), and audit log sync (`POST /telemetry/sync-audit`), with secret key redaction (`[REDACTED]`) and deterministic deduplication on `(workspace_id, event_fingerprint)`.
+    - Leakage-free 14-feature pipeline (`ml-feat-v1.0`) combining backward-only trailing 24h actor and 1h asset windows, UTC off-hours indicators, explicit missing-field sparsity ratios, and asset criticality / KEV / open-vulnerability context.
+  - **Scikit-learn & CPU PyTorch Pipeline (`sklearn_models.py`, `pytorch_models.py`):**
+    - Reproducible chronological 60/20/20 split training & held-out evaluation for `IsolationForest` (`unsupervised_anomaly`), CPU-only PyTorch `14-10-5-10-14` `TabularAutoencoder` (`unsupervised_anomaly`), and Platt-calibrated `HistGradientBoostingClassifier` (`calibrated_probability`, adaptive `min_samples_leaf`, gated on >=24 dual-class labelled samples).
+    - Intentionally omitted sequence LSTMs because per-actor/session sequences are sparse relative to tabular rolling behavioral windows on CPU. Explicitly surfaces `insufficient_data` when sample counts or dual-class labels are absent rather than claiming misleading accuracy.
+  - **Detection Engine, Behavioral Analytics & Graph Integration (`analytics.py`, `tasks.py`, `router.py`, `graph/sync.py`, `demo_seed.py`):**
+    - Workspace-scoped `/telemetry/*` and `/ml/*` APIs enforcing `TELEMETRY_READ`, `TELEMETRY_INGEST`, `ML_READ`, and `ML_OPERATE` RBAC, `404` non-enumerating tenant isolation, and Celery tasks `aegisgraph.run_ml_training` + `aegisgraph.run_ml_detection`.
+    - Deduplicated `ThreatDetection` lifecycle (`uq_threat_detections_ws_fp`), explainable `ml-risk-v1.0` (`0–100`) scoring strictly separated from CVSS/EPSS, immutable `DetectionTriageEvent` + `AuditLog` auditability, and evidence-backed `TRIGGERED` (`inferred`) graph sync edges restricted to `confidence >= 0.70`, `aegis_risk_score >= 50.0`, and verified `asset_id` links.
+    - Extended local `demo_seed.py` with 36 labeled `is_synthetic=True` demo telemetry events across benign daytime and anomalous off-hours bursts, pre-trained baseline models, and scored demo detections.
+  - **Frontend Screens (`frontend/src/features/mlAnalytics/`):**
+    - Built `/ml-analytics` (`MlAnalyticsPage`: Threat Detections Explorer with multi-facet filters, Behavioral Analytics tab with Recharts 24h UTC/timeline/severity charts & insufficient-data banner, Model Registry & Evaluation tab, Audit Telemetry sync & JSON batch ingest drawer) and `/ml-analytics/:detectionId` (`DetectionDetailPage`: Recharts feature attribution chart, signal-provenance disclaimer, linked Asset/Vulnerability/Attack Path cross-links, and analyst triage form + history), preserving the unified hybrid visual system.
+- **Database Migration:** `0007_ml_threat_detection` (`security_events`, `ml_training_runs`, `ml_model_versions`, `threat_detections`, `detection_triage_events`), verified downgrade to `0006_attack_paths_risk_engine` and upgrade to `head`.
+- **Verification Results (2026-12-12):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **55 passed, 0 failed in 43.71s** (Phase 7 unit tests for leakage-free features & reproducible sklearn/PyTorch training, live Postgres Phase 7 integration/RBAC/correlation/graph-sync tests, plus full Phase 1–6 suite).
+  - Alembic downgrade `0007_ml_threat_detection -> 0006_attack_paths_risk_engine` and `upgrade head`: passed.
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**21 passed across 10 test files**), and `npm run build`: all passed.
+  - Root infra validation (`docker compose config --quiet`, `tests/infra/test_compose_foundation.py`): **2 passed**.
+  - Live API verification on seeded workspace: `hist_gradient_boosting` held-out test metrics `F1=1.0`, `ROC-AUC=1.0`, `FPR=0.0`; `isolation_forest` `F1=0.8`, `ROC-AUC=1.0`, `FPR=0.0`; `pytorch_autoencoder` `F1=1.0`, `ROC-AUC=1.0`, `train_final_mse=0.232346`.
