@@ -6,12 +6,18 @@
 - **SQLAlchemy 2.x** with **`psycopg` v3** driver (`postgresql+psycopg://`)
 - **`pgvector` extension** initialized via both `infrastructure/postgres/init/01-pgvector.sql` and Alembic revision `0001_initial_foundation`.
 
-## Phase 1 Schema Scope
+## Schema Scope
 
-Phase 1 intentionally creates only the minimal foundation table:
-- `system_metadata` (`key VARCHAR(100) PK`, `value JSONB`, `updated_at TIMESTAMPTZ`)
+- **Phase 1 (`0001_initial_foundation`):** `pgvector` extension + `system_metadata` table.
+- **Phase 2 (`0002_auth_workspaces_assets`):**
+  - `users` (`id`, `email`, `full_name`, `password_hash`, `is_active`, `default_workspace_id`)
+  - `refresh_tokens` (`id`, `user_id`, `token_hash` SHA-256, `expires_at`, `revoked_at`)
+  - `workspaces` (`id`, `name`, `slug`, `description`, `is_archived`, `archived_at`, `created_by`)
+  - `workspace_memberships` (`id`, `workspace_id`, `user_id`, `role` in `owner|admin|analyst|viewer`)
+  - `assets` (`id`, `workspace_id`, `name`, `asset_type`, `hostname`, `ip_address`, `operating_system`, `environment`, `criticality`, `business_owner`, `tags` JSONB, `is_archived`, plus partial unique indexes preventing duplicate active names/hostnames per workspace)
+  - `audit_logs` (`id`, `workspace_id`, `actor_user_id`, `actor_email`, `action`, `resource_type`, `resource_id`, `outcome`, `metadata_json` JSONB, `request_id`, `ip_address`)
 
-Future-phase domain tables (`users`, `workspaces`, `assets`, `scan_jobs`, `vulnerability_findings`, graph tables, ML tables, RAG embeddings, investigations) are deferred to their respective implementation phases.
+Future-phase domain tables (`scan_jobs`, `vulnerability_findings`, graph tables, ML tables, RAG embeddings, investigations) remain deferred to Phases 3–9.
 
 ## Persistent Volumes
 

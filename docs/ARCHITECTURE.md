@@ -7,14 +7,18 @@ AegisGraph uses a **modular monolith** architecture so domain logic remains stri
 ```text
 +----------------------------------------------------------------------+
 |                Frontend SPA (React + Vite + TypeScript)              |
-|        Dark-Mode-Only Enterprise Design System · Recharts            |
+|   Dark-Mode Enterprise Design System · Auth/RBAC · Assets · Audit    |
 +----------------------------------+-----------------------------------+
-                                   | REST JSON (/api/v1/*)
+                                   | REST JSON + HttpOnly Refresh Cookie
                                    v
 +----------------------------------------------------------------------+
 |                    FastAPI Modular Monolith (Python 3.12)            |
 |  core/ (config, database, redis_client, logging, exceptions)         |
-|  modules/system/ (Phase 1 live health & runtime readiness)           |
+|  modules/system/      (live health & runtime readiness)              |
+|  modules/auth/        (Argon2id, JWT, refresh rotation, RBAC guards) |
+|  modules/workspaces/  (tenant lifecycle & role memberships)          |
+|  modules/assets/      (workspace-scoped manual asset inventory)      |
+|  modules/audit/       (sanitized security & admin event trail)       |
 +--------------------+----------------------------------+--------------+
                      |                                  |
                      v                                  v
@@ -41,6 +45,10 @@ AegisGraph uses a **modular monolith** architecture so domain logic remains stri
    }
    ```
 5. **Truthful Health Probes**: `GET /health` and `GET /api/v1/health` execute real SQL (`SELECT 1` + `pg_extension` check for `vector`) and Redis (`PING`) checks, returning HTTP `200` when healthy and HTTP `503` with per-service diagnostics when degraded or unhealthy.
+6. **Token Storage & Cookie Security Trade-Offs (Phase 2):**
+   - **Access Tokens** (`15m` HS256 JWT) are stored strictly in React memory (`Authorization: Bearer`), avoiding `localStorage` XSS exfiltration risks.
+   - **Refresh Tokens** (`7d` HS256 JWT, SHA-256 hashed in `refresh_tokens`) are stored in an `HttpOnly`, `SameSite=Lax`, path-scoped (`/api/v1/auth`) cookie with rotation and reuse detection. In local HTTP development (`COOKIE_SECURE=false`), cookies operate over localhost HTTP; production deployments must enforce HTTPS with `COOKIE_SECURE=true`.
+   - **RBAC & Non-Enumeration:** Missing or unauthorized workspaces return `404` (rather than `403`) to prevent cross-tenant workspace ID enumeration, while insufficient permissions inside an authorized workspace return `403` and record an `authz.permission_denied` audit log.
 
 ## Frontend Design Principles
 
