@@ -23,6 +23,7 @@ Key variables:
 - `INGESTION_STORAGE_DIR` (default `/var/lib/aegisgraph/ingestion`): Shared workspace ingestion storage directory mounted on `backend` and `worker`.
 - `MAX_INGESTION_UPLOAD_BYTES` / `MAX_ARCHIVE_UNCOMPRESSED_BYTES` / `MAX_ARCHIVE_FILES`: Upload and archive extraction safety bounds.
 - `SCANNER_TIMEOUT_SECONDS` / `GIT_CLONE_TIMEOUT_SECONDS` / `ALLOWED_REPO_HOSTS`: Subprocess timeouts and authorized HTTPS Git host allowlist.
+- `NVD_API_KEY` (optional, never commit): NIST NVD API v2.0 header key for higher rate limits (`INTEL_CACHE_TTL_SECONDS`, `NVD_RATE_LIMIT_DELAY_SECONDS`, `INTEL_HTTP_TIMEOUT_SECONDS`).
 
 Never store real API keys, tokens, or production credentials in `.env.example` or Git history.
 

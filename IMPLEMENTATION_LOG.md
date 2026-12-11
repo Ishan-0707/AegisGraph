@@ -39,6 +39,35 @@ This log records phase completions, architectural decisions, database migrations
   - Backend `pytest -v` (`RUN_INFRA_TESTS=1`): **27 passed in 3.95s** (config, security/Argon2/JWT unit, RBAC/sanitizer unit, health/system-info, live Postgres/pgvector/Redis + Alembic `upgrade -> downgrade -> upgrade`, and Phase 2 auth/RBAC/tenant-isolation/asset/audit integration tests).
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**13 passed across 4 test files**), and `npm run build`: all passed.
   - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.
+
+---
+
+## Phase 4: Vulnerability & Threat Intelligence (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **External Threat Intelligence Clients (`app/modules/vuln_intel/clients/`):**
+    - Centralized `AsyncIntelHttpClient` with configurable timeouts, `Retry-After` respect on `429`/`503`, exponential backoff, and strict secret redaction (`NVD_API_KEY`).
+    - **NVD (`nvd.py`):** CVE 2.0 lookup & pagination, CVSS v3.1/v3.0/v4/v2 extraction, CWE/CPE/reference extraction, graceful `not_found` handling.
+    - **CISA KEV (`kev.py`):** Official JSON catalog ingestion (`1,825` live entries verified) with `date_added`, `due_date`, ransomware flag, and required action; explicitly framed as wild-exploitation signal rather than proof of asset compromise.
+    - **FIRST EPSS (`epss.py`):** Batched probability & percentile ingestion keeping probability distinct from percentile, persisting historical `epss_observations` per `score_date`.
+    - **MITRE ATT&CK (`attack.py`):** STIX Enterprise ATT&CK bundle client + conservative CWE-to-ATT&CK crosswalk baseline (only defensible relationships with explicit rationale; zero speculative mappings).
+  - **Deterministic Deduplication & Explainable Prioritization (`dedup.py`, `prioritizer.py`):**
+    - Database-enforced unique `(workspace_id, fingerprint)` (`uq_vuln_findings_ws_fingerprint`) with PostgreSQL `ON CONFLICT` concurrency safety and idempotent `vulnerability_observations` evidence preservation across scanners (`osv-scanner` + `trivy`).
+    - Transparent `v1.0` composite risk scoring (`0–100`: Base CVSS/Severity `35` + EPSS `25` + KEV `20` + Asset Context `15` + Evidence/Remediation `5`) keeping raw scores separate, surfacing `missing_signals`, classifying `Critical`/`High`/`Medium`/`Low`/`Unrated`, and recalculating automatically when enrichment or asset criticality changes.
+  - **Triage, Celery Sync & APIs (`router.py`, `service.py`, `tasks.py`, `auth/rbac.py`):**
+    - Lifecycle workflow (`new`, `acknowledged`, `in_progress`, `resolved`, `accepted_risk`, `false_positive`) with state-transition validation, mandatory risk-acceptance justification, workspace-member assignment checks, investigation notes, chronological `vulnerability_triage_events`, and `audit_logs` emission (`VULN_READ`, `VULN_TRIAGE`, `INTEL_SYNC`).
+    - Celery worker task `aegisgraph.run_intel_sync` registered alongside `aegisgraph.run_scan_job` + automatic post-scan dedup/enrichment dispatch.
+  - **Frontend Screens (`frontend/src/features/vulnerabilities/`):**
+    - `/vulnerabilities` Dashboard & Explorer (KPI bar, Recharts Priority & EPSS distributions, provider sync health & degraded-provider banners, multi-facet filters, sorting, pagination).
+    - `/vulnerabilities/:vulnId` Detail & Triage Workbench (NVD CVSS/CPEs/references, CISA KEV warning, EPSS probability vs percentile, priority signal breakdown, ATT&CK technique cards, merged scanner observations, and triage/assignment/notes controls).
+- **Database Migration:** `0004_vuln_threat_intel` (`cve_catalog`, `kev_entries`, `epss_scores`, `epss_observations`, `mitre_techniques`, `intel_sync_runs`, `vulnerability_findings`, `vulnerability_observations`, `vulnerability_attack_techniques`, `vulnerability_triage_events` + deterministic Phase 3 backfill), verified downgrade to `0003_security_ingestion_scans` and upgrade to `head`.
+- **Verification Results (2026-12-12):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **42 passed, 0 failed in 27.56s** (NVD/KEV/EPSS/ATT&CK client unit tests, prioritization/fingerprinting unit tests, Phase 4 dedup/cache/partial-outage/triage/RBAC/isolation integration tests, plus all Phase 1–3 tests).
+  - Backend API container `pytest -v` (`RUN_INFRA_TESTS=1`): **41 passed, 1 skipped** (`test_real_scanner_binaries_execute_when_installed` skipped on API image).
+  - Live external feed probe inside Docker: verified FIRST EPSS (`CVE-2021-44228` `0.99999`), CISA KEV (`1,825` entries), and NIST NVD (`10.0 critical`) live responses.
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**15 passed across 6 test files**), and `npm run build`: all passed.
+  - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.
 - **Pending Verification Note:** Integrated-browser automated check could not connect to Chrome DevTools (`DevToolsActivePort` port `9222` inactive); recorded as pending browser verification without modifying auth controls.
 
 ---
@@ -68,4 +97,33 @@ This log records phase completions, architectural decisions, database migrations
   - Backend API container `pytest -v` (`RUN_INFRA_TESTS=1`): **35 passed, 1 skipped** (binary-only test skipped on API image without scanner binaries).
   - Live HTTP API -> Redis -> Celery `worker` -> real `semgrep` `1.189.0` -> PostgreSQL end-to-end smoke check: completed with 2 real Semgrep findings normalized and persisted.
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**14 passed across 5 test files**), and `npm run build`: all passed.
+  - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.
+
+---
+
+## Phase 4: Vulnerability & Threat Intelligence (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **External Threat Intelligence Clients (`app/modules/vuln_intel/clients/`):**
+    - Centralized `AsyncIntelHttpClient` with configurable timeouts, `Retry-After` respect on `429`/`503`, exponential backoff, and strict secret redaction (`NVD_API_KEY`).
+    - **NVD (`nvd.py`):** CVE 2.0 lookup & pagination, CVSS v3.1/v3.0/v4/v2 extraction, CWE/CPE/reference extraction, graceful `not_found` handling.
+    - **CISA KEV (`kev.py`):** Official JSON catalog ingestion (`1,825` live entries verified) with `date_added`, `due_date`, ransomware flag, and required action; explicitly framed as wild-exploitation signal rather than proof of asset compromise.
+    - **FIRST EPSS (`epss.py`):** Batched probability & percentile ingestion keeping probability distinct from percentile, persisting historical `epss_observations` per `score_date`.
+    - **MITRE ATT&CK (`attack.py`):** STIX Enterprise ATT&CK bundle client + conservative CWE-to-ATT&CK crosswalk baseline (only defensible relationships with explicit rationale; zero speculative mappings).
+  - **Deterministic Deduplication & Explainable Prioritization (`dedup.py`, `prioritizer.py`):**
+    - Database-enforced unique `(workspace_id, fingerprint)` (`uq_vuln_findings_ws_fingerprint`) with PostgreSQL `ON CONFLICT` concurrency safety and idempotent `vulnerability_observations` evidence preservation across scanners (`osv-scanner` + `trivy`).
+    - Transparent `v1.0` composite risk scoring (`0–100`: Base CVSS/Severity `35` + EPSS `25` + KEV `20` + Asset Context `15` + Evidence/Remediation `5`) keeping raw scores separate, surfacing `missing_signals`, classifying `Critical`/`High`/`Medium`/`Low`/`Unrated`, and recalculating automatically when enrichment or asset criticality changes.
+  - **Triage, Celery Sync & APIs (`router.py`, `service.py`, `tasks.py`, `auth/rbac.py`):**
+    - Lifecycle workflow (`new`, `acknowledged`, `in_progress`, `resolved`, `accepted_risk`, `false_positive`) with state-transition validation, mandatory risk-acceptance justification, workspace-member assignment checks, investigation notes, chronological `vulnerability_triage_events`, and `audit_logs` emission (`VULN_READ`, `VULN_TRIAGE`, `INTEL_SYNC`).
+    - Celery worker task `aegisgraph.run_intel_sync` registered alongside `aegisgraph.run_scan_job` + automatic post-scan dedup/enrichment dispatch.
+  - **Frontend Screens (`frontend/src/features/vulnerabilities/`):**
+    - `/vulnerabilities` Dashboard & Explorer (KPI bar, Recharts Priority & EPSS distributions, provider sync health & degraded-provider banners, multi-facet filters, sorting, pagination).
+    - `/vulnerabilities/:vulnId` Detail & Triage Workbench (NVD CVSS/CPEs/references, CISA KEV warning, EPSS probability vs percentile, priority signal breakdown, ATT&CK technique cards, merged scanner observations, and triage/assignment/notes controls).
+- **Database Migration:** `0004_vuln_threat_intel` (`cve_catalog`, `kev_entries`, `epss_scores`, `epss_observations`, `mitre_techniques`, `intel_sync_runs`, `vulnerability_findings`, `vulnerability_observations`, `vulnerability_attack_techniques`, `vulnerability_triage_events` + deterministic Phase 3 backfill), verified downgrade to `0003_security_ingestion_scans` and upgrade to `head`.
+- **Verification Results (2026-12-12):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **42 passed, 0 failed in 27.56s** (NVD/KEV/EPSS/ATT&CK client unit tests, prioritization/fingerprinting unit tests, Phase 4 dedup/cache/partial-outage/triage/RBAC/isolation integration tests, plus all Phase 1–3 tests).
+  - Backend API container `pytest -v` (`RUN_INFRA_TESTS=1`): **41 passed, 1 skipped** (`test_real_scanner_binaries_execute_when_installed` skipped on API image).
+  - Live external feed probe inside Docker: verified FIRST EPSS (`CVE-2021-44228` `0.99999`), CISA KEV (`1,825` entries), and NIST NVD (`10.0 critical`) live responses.
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**15 passed across 6 test files**), and `npm run build`: all passed.
   - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.

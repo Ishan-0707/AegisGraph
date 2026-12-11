@@ -22,8 +22,11 @@
   - `scanner_executions` (`id`, `scan_job_id`, `workspace_id`, `scanner_name`, `scanner_version`, `status`, `exit_code`, `command_summary`, `stdout_excerpt`, `stderr_excerpt`, `findings_count`, `duration_ms`, `error_message`)
   - `asset_packages` (`id`, `workspace_id`, `asset_id`, `scan_job_id`, `artifact_id`, `name`, `version`, `ecosystem`, `purl`, `license`, `source_format`)
   - `security_findings` (`id`, `workspace_id`, `asset_id`, `scan_job_id`, `scanner_execution_id`, `source_scanner`, `rule_id`, `title`, `description`, `severity`, `status`, `file_path`, `line_start`, `line_end`, `package_name`, `package_version`, `fixed_version`, `cve_ids` JSONB, `cwe_ids` JSONB, `evidence_json` JSONB, `remediation`, `raw_source_ref` JSONB, `fingerprint`, `detected_at`)
+- **Phase 4 (`0004_vuln_threat_intel`):**
+  - Global threat catalogs: `cve_catalog` (NVD metadata & cache status), `kev_entries` (CISA KEV catalog), `epss_scores` & historical `epss_observations` (unique `(cve_id, score_date)`), `mitre_techniques`, and `intel_sync_runs` (provider status telemetry).
+  - Workspace-scoped canonical intelligence: `vulnerability_findings` (unique `(workspace_id, fingerprint)`, raw intel columns separate from derived `priority_score`/`priority_level`/`priority_explanation` and triage workflow), `vulnerability_observations` (unique `security_finding_id`, preserving multi-scanner evidence), `vulnerability_attack_techniques` (rationale-backed ATT&CK links), and immutable `vulnerability_triage_events`.
 
-Future-phase domain tables (NVD/KEV/EPSS/ATT&CK enrichment, graph nodes/edges, ML features, RAG embeddings, investigations) remain deferred to Phases 4–9.
+Future-phase domain tables (graph nodes/edges, attack paths, ML features, RAG embeddings, investigations) remain deferred to Phases 5–9.
 
 ## Persistent Volumes
 
