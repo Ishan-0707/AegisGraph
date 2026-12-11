@@ -32,7 +32,7 @@ PLATFORM_MODULES: tuple[PlatformModuleInfo, ...] = (
         phase=2,
         key="auth_assets",
         name="Authentication, Workspaces & Asset Management",
-        status="not_implemented",
+        status="active",
     ),
     PlatformModuleInfo(
         phase=3,
@@ -130,8 +130,8 @@ def get_system_info(settings: Settings, engine: Engine) -> SystemInfoResponse:
         version=settings.app_version,
         environment=settings.app_env,
         api_version="v1",
-        current_phase=1,
-        phase_name="Project Foundation & Design System",
+        current_phase=2,
+        phase_name="Authentication, Workspaces & Asset Management",
         timestamp=health.timestamp,
         runtime=RuntimeInfo(
             python_version=platform.python_version(),
