@@ -23,7 +23,7 @@ export function NotificationDrawer({
     <div
       role="dialog"
       aria-label="System Notifications"
-      className="fixed right-4 top-16 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border-strong bg-elevated shadow-2xl"
+      className="fixed right-4 top-16 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-border-strong bg-surface shadow-lg"
     >
       <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3">
         <div className="flex items-center gap-2">

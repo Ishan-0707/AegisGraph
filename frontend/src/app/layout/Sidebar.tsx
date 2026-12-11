@@ -21,19 +21,19 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const renderNavContent = (isCompact: boolean) => (
-    <div className="flex h-full flex-col bg-surface">
-      <div className="flex h-14 items-center justify-between border-b border-border-subtle px-3.5">
+    <div className="flex h-full flex-col bg-chrome-bg text-chrome-text">
+      <div className="flex h-14 items-center justify-between border-b border-chrome-border px-3.5">
         <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-accent-primary/30 bg-accent-primary/10 text-accent-primary">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-chrome-accent/50 bg-chrome-accent/15 text-chrome-accent">
             <Shield className="h-4 w-4" />
           </div>
           {!isCompact ? (
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold tracking-tight text-text-primary">
+              <div className="truncate text-sm font-semibold tracking-tight text-chrome-text">
                 AegisGraph
               </div>
-              <div className="truncate font-mono text-[10px] uppercase tracking-wider text-text-muted">
-                Phase 4 · v0.1
+              <div className="truncate font-mono text-[10px] uppercase tracking-wider text-chrome-muted">
+                Phase 5 · v0.1
               </div>
             </div>
           ) : null}
@@ -42,7 +42,7 @@ export function Sidebar({
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="rounded p-1 text-text-muted hover:bg-elevated hover:text-text-primary lg:hidden"
+          className="rounded p-1 text-chrome-muted hover:bg-chrome-elevated hover:text-chrome-text lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -54,7 +54,7 @@ export function Sidebar({
           return (
             <div key={group}>
               {!isCompact ? (
-                <div className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-widest text-text-muted">
+                <div className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-widest text-chrome-muted">
                   {group}
                 </div>
               ) : null}
@@ -72,8 +72,8 @@ export function Sidebar({
                           cn(
                             "flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition-colors",
                             isActive
-                              ? "border border-accent-primary/30 bg-accent-primary/10 text-text-primary"
-                              : "border border-transparent text-text-secondary hover:bg-elevated hover:text-text-primary",
+                              ? "border border-chrome-accent/60 bg-chrome-accent/20 text-white"
+                              : "border border-transparent text-chrome-muted hover:bg-chrome-elevated hover:text-chrome-text",
                             !item.implemented && "opacity-75",
                           )
                         }
@@ -83,7 +83,7 @@ export function Sidebar({
                           {!isCompact ? <span className="truncate">{item.label}</span> : null}
                         </span>
                         {!isCompact && !item.implemented ? (
-                          <span className="shrink-0 rounded border border-border-strong bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-text-muted">
+                          <span className="shrink-0 rounded border border-chrome-border bg-chrome-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-chrome-muted">
                             P{item.phase}
                           </span>
                         ) : null}
@@ -97,12 +97,12 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="hidden border-t border-border-subtle p-2.5 lg:block">
+      <div className="hidden border-t border-chrome-border p-2.5 lg:block">
         <button
           type="button"
           onClick={onToggleCollapse}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="flex w-full items-center justify-center gap-2 rounded-md border border-border-subtle bg-elevated/60 px-2.5 py-1.5 text-xs text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
+          className="flex w-full items-center justify-center gap-2 rounded-md border border-chrome-border bg-chrome-surface px-2.5 py-1.5 text-xs text-chrome-muted transition-colors hover:bg-chrome-elevated hover:text-chrome-text"
         >
           {collapsed ? (
             <ChevronRight className="h-3.5 w-3.5" />
@@ -122,7 +122,7 @@ export function Sidebar({
       {/* Desktop rail */}
       <aside
         className={cn(
-          "hidden shrink-0 border-r border-border-subtle lg:block",
+          "hidden shrink-0 border-r border-chrome-border bg-chrome-bg lg:block",
           collapsed ? "w-16" : "w-64",
         )}
       >
@@ -137,7 +137,7 @@ export function Sidebar({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64 border-r border-border-subtle">
+          <aside className="relative z-10 w-64 border-r border-chrome-border bg-chrome-bg">
             {renderNavContent(false)}
           </aside>
         </div>

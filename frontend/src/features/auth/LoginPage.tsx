@@ -37,7 +37,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10">
-      <div className="w-full max-w-md rounded-lg border border-border-subtle bg-surface p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-lg border border-border-subtle bg-surface p-6 shadow-md">
         <div className="mb-6 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-md border border-accent-primary/30 bg-accent-primary/10 text-accent-primary">
             <Shield className="h-5 w-5" />

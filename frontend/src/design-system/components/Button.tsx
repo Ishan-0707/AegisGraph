@@ -9,12 +9,12 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-accent-primary/15 text-accent-primary border border-accent-primary/40 hover:bg-accent-primary/25",
+          "bg-accent-primary text-white border border-accent-primary hover:bg-blue-700 shadow-xs",
         secondary:
-          "bg-elevated text-text-primary border border-border-strong hover:bg-interactive",
+          "bg-surface text-text-primary border border-border-strong hover:bg-elevated",
         ghost: "text-text-secondary hover:bg-elevated hover:text-text-primary",
         danger:
-          "bg-status-unhealthy/15 text-status-unhealthy border border-status-unhealthy/40 hover:bg-status-unhealthy/25",
+          "bg-status-unhealthy/10 text-status-unhealthy border border-status-unhealthy/35 hover:bg-status-unhealthy/20",
       },
       size: {
         sm: "h-7 px-2.5",

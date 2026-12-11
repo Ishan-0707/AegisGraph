@@ -48,20 +48,20 @@ export function TopBar({
   const switchableWorkspaces = workspaces.filter((w) => !w.is_archived);
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 lg:px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-chrome-border bg-chrome-surface px-4 text-chrome-text lg:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
           onClick={onOpenMobileMenu}
           aria-label="Open navigation menu"
-          className="rounded-md border border-border-subtle bg-elevated p-1.5 text-text-secondary hover:text-text-primary lg:hidden"
+          className="rounded-md border border-chrome-border bg-chrome-elevated p-1.5 text-chrome-muted hover:text-chrome-text lg:hidden"
         >
           <Menu className="h-4 w-4" />
         </button>
 
         {switchableWorkspaces.length > 0 ? (
           <div className="flex items-center gap-2">
-            <label htmlFor="workspace-switcher" className="hidden text-[11px] uppercase tracking-wider text-text-muted sm:inline">
+            <label htmlFor="workspace-switcher" className="hidden text-[11px] uppercase tracking-wider text-chrome-muted sm:inline">
               Workspace
             </label>
             <select
@@ -69,7 +69,7 @@ export function TopBar({
               aria-label="Active workspace"
               value={activeWorkspace?.id ?? ""}
               onChange={(e) => selectWorkspace(e.target.value)}
-              className="max-w-[200px] truncate rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-xs font-medium text-text-primary focus:border-accent-primary focus:outline-none"
+              className="max-w-[200px] truncate rounded-md border border-chrome-border bg-chrome-elevated px-2.5 py-1 text-xs font-medium text-chrome-text focus:border-chrome-accent focus:outline-none"
             >
               {switchableWorkspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
@@ -79,7 +79,7 @@ export function TopBar({
             </select>
           </div>
         ) : (
-          <span className="text-xs text-text-muted">No active workspace</span>
+          <span className="text-xs text-chrome-muted">No active workspace</span>
         )}
       </div>
 
@@ -92,6 +92,7 @@ export function TopBar({
           onClick={onRefreshHealth}
           aria-label="Refresh backend connectivity"
           title="Refresh backend health"
+          className="text-chrome-muted hover:bg-chrome-elevated hover:text-chrome-text"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
         </Button>
@@ -102,6 +103,7 @@ export function TopBar({
           onClick={onToggleNotifications}
           aria-label="Toggle notifications"
           title="Notifications"
+          className="text-chrome-muted hover:bg-chrome-elevated hover:text-chrome-text"
         >
           <Bell className="h-3.5 w-3.5" />
         </Button>
@@ -110,15 +112,15 @@ export function TopBar({
           href={docsUrl}
           target="_blank"
           rel="noreferrer"
-          className="hidden items-center gap-1.5 rounded-md border border-border-subtle bg-elevated px-2.5 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary md:inline-flex"
+          className="hidden items-center gap-1.5 rounded-md border border-chrome-border bg-chrome-elevated px-2.5 py-1.5 text-xs font-medium text-chrome-text transition-colors hover:border-chrome-accent/50 md:inline-flex"
         >
           <span>OpenAPI</span>
           <ExternalLink className="h-3 w-3" />
         </a>
 
         {user ? (
-          <div className="flex items-center gap-2 border-l border-border-subtle pl-2">
-            <span className="hidden max-w-[140px] truncate text-xs text-text-secondary sm:inline">
+          <div className="flex items-center gap-2 border-l border-chrome-border pl-2">
+            <span className="hidden max-w-[140px] truncate text-xs text-chrome-muted sm:inline">
               {user.email}
             </span>
             <Button
@@ -127,6 +129,7 @@ export function TopBar({
               onClick={() => void logout()}
               aria-label="Sign out"
               title="Sign out"
+              className="text-chrome-muted hover:bg-chrome-elevated hover:text-chrome-text"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sign Out</span>

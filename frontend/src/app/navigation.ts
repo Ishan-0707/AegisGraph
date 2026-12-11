@@ -135,7 +135,7 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
     icon: Network,
     group: "Intelligence",
     phase: 5,
-    implemented: false,
+    implemented: true,
     summary: "Interactive Cytoscape.js asset, package, and vulnerability graph.",
   },
   {

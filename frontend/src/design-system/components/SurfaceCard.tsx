@@ -20,7 +20,7 @@ export function SurfaceCard({
   return (
     <section
       className={cn(
-        "rounded-lg border border-border-subtle bg-surface",
+        "rounded-lg border border-border-subtle bg-surface shadow-sm",
         className,
       )}
     >

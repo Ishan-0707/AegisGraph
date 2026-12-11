@@ -93,7 +93,7 @@ export function FoundationDashboardPage({
         title="AegisGraph Control Overview"
         description="Live infrastructure health, active workspace inventory status, and Phase 1–10 module readiness."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "Overview" }]}
-        badge={{ label: "Phase 4 · Threat Intel", tone: "info" }}
+        badge={{ label: "Phase 5 · Knowledge Graph", tone: "info" }}
         actions={
           <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -190,30 +190,30 @@ export function FoundationDashboardPage({
                       data={latencyChartData}
                       margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1b263b" vertical={false} />
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
                       <XAxis
                         dataKey="service"
-                        tick={{ fill: "#94a3b8", fontSize: 11 }}
-                        axisLine={{ stroke: "#1b263b" }}
+                        tick={{ fill: "#475569", fontSize: 11 }}
+                        axisLine={{ stroke: "#cbd5e1" }}
                         tickLine={false}
                       />
                       <YAxis
                         tick={{ fill: "#64748b", fontSize: 11 }}
-                        axisLine={{ stroke: "#1b263b" }}
+                        axisLine={{ stroke: "#cbd5e1" }}
                         tickLine={false}
                         unit=" ms"
                       />
                       <Tooltip
-                        cursor={{ fill: "#162035" }}
+                        cursor={{ fill: "#f1f5f9" }}
                         contentStyle={{
-                          backgroundColor: "#101829",
-                          borderColor: "#273654",
+                          backgroundColor: "#ffffff",
+                          borderColor: "#cbd5e1",
                           borderRadius: "6px",
                           fontSize: "12px",
-                          color: "#e6edf7",
+                          color: "#0f172a",
                         }}
                       />
-                      <Bar dataKey="latencyMs" fill="#38bdf8" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                      <Bar dataKey="latencyMs" fill="#2563eb" radius={[4, 4, 0, 0]} maxBarSize={56} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -231,19 +231,25 @@ export function FoundationDashboardPage({
               className="lg:col-span-3"
             >
               <EmptyState
-                title="Graph Topology & Attack Paths Scheduled for Phases 5–6"
-                description="Authentication, multi-workspace RBAC, manual asset inventory, Semgrep/OSV-Scanner/Trivy ingestion, and NVD/KEV/EPSS/ATT&CK vulnerability intelligence are active. Cytoscape topology (Phase 5) and attack-path analysis (Phase 6) activate next."
+                title="Attack Path & ML Detection Scheduled for Phases 6–7"
+                description="Authentication, multi-workspace RBAC, asset inventory, Semgrep/OSV/Trivy ingestion, NVD/KEV/EPSS/ATT&CK enrichment, and PostgreSQL + NetworkX + Cytoscape.js knowledge graphs are active. Attack-path scoring (Phase 6) activates next."
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
                     <Link
+                      to="/graph"
+                      className="inline-flex h-8 items-center rounded-md border border-accent-primary bg-accent-primary px-3 text-xs font-medium text-white hover:bg-blue-700"
+                    >
+                      Open Topology Graph
+                    </Link>
+                    <Link
                       to="/vulnerabilities"
-                      className="inline-flex h-8 items-center rounded-md border border-accent-primary/40 bg-accent-primary/15 px-3 text-xs font-medium text-accent-primary hover:bg-accent-primary/25"
+                      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text-primary hover:bg-elevated"
                     >
                       Open Vulnerability Intel
                     </Link>
                     <Link
                       to="/scans"
-                      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-interactive"
+                      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text-primary hover:bg-elevated"
                     >
                       Open Security Scans
                     </Link>

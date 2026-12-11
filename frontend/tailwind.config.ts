@@ -1,7 +1,6 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
-  darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -22,6 +21,20 @@ const config: Config = {
         accent: {
           primary: "var(--accent-primary)",
           muted: "var(--accent-muted)",
+        },
+        chrome: {
+          bg: "var(--chrome-bg)",
+          surface: "var(--chrome-surface)",
+          elevated: "var(--chrome-elevated)",
+          border: "var(--chrome-border)",
+          text: "var(--chrome-text)",
+          muted: "var(--chrome-text-muted)",
+          accent: "var(--chrome-accent)",
+        },
+        graph: {
+          canvas: "var(--graph-canvas)",
+          surface: "var(--graph-surface)",
+          border: "var(--graph-border)",
         },
         status: {
           healthy: "var(--status-healthy)",

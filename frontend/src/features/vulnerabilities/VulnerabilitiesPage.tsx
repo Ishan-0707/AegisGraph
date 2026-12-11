@@ -73,10 +73,10 @@ function triageTone(status: TriageStatus): BadgeTone {
 }
 
 const PRIORITY_CHART_COLORS: Record<string, string> = {
-  critical: "#F43F5E",
-  high: "#F97316",
-  medium: "#EAB308",
-  low: "#38BDF8",
+  critical: "#DC2626",
+  high: "#EA580C",
+  medium: "#D97706",
+  low: "#2563EB",
   unrated: "#64748B",
 };
 
@@ -463,22 +463,23 @@ export function VulnerabilitiesPage() {
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={priorityChartData}>
-                    <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="level" stroke="#94A3B8" fontSize={11} />
-                    <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={11} />
+                    <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="level" stroke="#475569" fontSize={11} />
+                    <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#0F1624",
-                        border: "1px solid #334155",
+                        backgroundColor: "#FFFFFF",
+                        border: "1px solid #CBD5E1",
                         borderRadius: "6px",
                         fontSize: "12px",
+                        color: "#0F172A",
                       }}
                     />
                     <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                       {priorityChartData.map((entry) => (
                         <Cell
                           key={entry.key}
-                          fill={PRIORITY_CHART_COLORS[entry.key] || "#38BDF8"}
+                          fill={PRIORITY_CHART_COLORS[entry.key] || "#2563EB"}
                         />
                       ))}
                     </Bar>
@@ -494,18 +495,19 @@ export function VulnerabilitiesPage() {
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={epssChartData}>
-                    <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="bucket" stroke="#94A3B8" fontSize={10} />
-                    <YAxis allowDecimals={false} stroke="#94A3B8" fontSize={11} />
+                    <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="bucket" stroke="#475569" fontSize={10} />
+                    <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: "#0F1624",
-                        border: "1px solid #334155",
+                        backgroundColor: "#FFFFFF",
+                        border: "1px solid #CBD5E1",
                         borderRadius: "6px",
                         fontSize: "12px",
+                        color: "#0F172A",
                       }}
                     />
-                    <Bar dataKey="count" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="count" fill="#2563EB" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

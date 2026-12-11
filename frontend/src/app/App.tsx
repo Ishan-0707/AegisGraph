@@ -13,6 +13,7 @@ import { RegisterPage } from "@/features/auth/RegisterPage";
 import { FoundationDashboardPage } from "@/features/dashboard/FoundationDashboardPage";
 import { FindingDetailPage } from "@/features/findings/FindingDetailPage";
 import { FindingsPage } from "@/features/findings/FindingsPage";
+import { GraphExplorerPage } from "@/features/graph/GraphExplorerPage";
 import { ScansPage } from "@/features/scans/ScansPage";
 import { FutureModulePlaceholderPage } from "@/features/system/FutureModulePlaceholderPage";
 import { SystemHealthPage } from "@/features/system/SystemHealthPage";
@@ -49,6 +50,7 @@ function ProtectedShellRoutes() {
           <Route path="/findings/:findingId" element={<FindingDetailPage />} />
           <Route path="/vulnerabilities" element={<VulnerabilitiesPage />} />
           <Route path="/vulnerabilities/:vulnId" element={<VulnerabilityDetailPage />} />
+          <Route path="/graph" element={<GraphExplorerPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}
