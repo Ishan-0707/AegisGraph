@@ -1,4 +1,4 @@
-import { Boxes, Database, RefreshCw, Server, ShieldCheck } from "lucide-react";
+import { Boxes, Database, GitBranch, Network, RefreshCw, Server, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Bar,
@@ -93,7 +93,7 @@ export function FoundationDashboardPage({
         title="AegisGraph Control Overview"
         description="Live infrastructure health, active workspace inventory status, and Phase 1–10 module readiness."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "Overview" }]}
-        badge={{ label: "Phase 5 · Knowledge Graph", tone: "info" }}
+        badge={{ label: "Phase 6 · Attack Path Engine", tone: "info" }}
         actions={
           <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -125,6 +125,7 @@ export function FoundationDashboardPage({
               value={health ? `v${health.version}` : "Offline"}
               statusLabel={health ? health.status : "unreachable"}
               statusTone={toBadgeTone(health?.status)}
+              accent="primary"
               detail={
                 systemInfo
                   ? `Python ${systemInfo.runtime.python_version} · FastAPI ${systemInfo.runtime.fastapi_version}`
@@ -142,6 +143,7 @@ export function FoundationDashboardPage({
               }
               statusLabel={health?.services.database.status ?? "unknown"}
               statusTone={toBadgeTone(health?.services.database.status)}
+              accent="teal"
               detail={
                 health?.services.database.error ??
                 (health?.services.database.pgvector_enabled
@@ -160,6 +162,7 @@ export function FoundationDashboardPage({
               }
               statusLabel={health?.services.redis.status ?? "unknown"}
               statusTone={toBadgeTone(health?.services.redis.status)}
+              accent="healthy"
               detail={health?.services.redis.error ?? "PING probe verified"}
               icon={<ShieldCheck className="h-4 w-4" />}
             />
@@ -168,6 +171,7 @@ export function FoundationDashboardPage({
               value={String(activeWorkspace?.asset_count ?? 0)}
               statusLabel={activeWorkspace?.my_role ?? "none"}
               statusTone="info"
+              accent="amber"
               detail={
                 activeWorkspace
                   ? `${activeWorkspace.name} · ${activeWorkspace.member_count} member(s)`
@@ -226,36 +230,72 @@ export function FoundationDashboardPage({
             </SurfaceCard>
 
             <SurfaceCard
-              title="Vulnerability Enrichment & Attack Intelligence"
-              subtitle="Threat feeds, graph topology, and attack paths"
+              title="Security Intelligence & Operations Hub"
+              subtitle="Jump into active Phase 2–6 analytical capabilities (ML & AI Analyst scheduled for Phases 7–8)"
               className="lg:col-span-3"
             >
-              <EmptyState
-                title="Attack Path & ML Detection Scheduled for Phases 6–7"
-                description="Authentication, multi-workspace RBAC, asset inventory, Semgrep/OSV/Trivy ingestion, NVD/KEV/EPSS/ATT&CK enrichment, and PostgreSQL + NetworkX + Cytoscape.js knowledge graphs are active. Attack-path scoring (Phase 6) activates next."
-                action={
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Link
-                      to="/graph"
-                      className="inline-flex h-8 items-center rounded-md border border-accent-primary bg-accent-primary px-3 text-xs font-medium text-white hover:bg-blue-700"
-                    >
-                      Open Topology Graph
-                    </Link>
-                    <Link
-                      to="/vulnerabilities"
-                      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text-primary hover:bg-elevated"
-                    >
-                      Open Vulnerability Intel
-                    </Link>
-                    <Link
-                      to="/scans"
-                      className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text-primary hover:bg-elevated"
-                    >
-                      Open Security Scans
-                    </Link>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Link
+                  to="/attack-paths"
+                  className="group rounded-xl border border-accent-primary/25 bg-accent-primary/5 p-3.5 transition-all hover:border-accent-primary hover:bg-accent-primary/10"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+                      <GitBranch className="h-4 w-4 text-accent-primary" />
+                      Attack Path Explorer
+                    </span>
+                    <StatusBadge label="Phase 6" tone="info" />
                   </div>
-                }
-              />
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
+                    Multi-hop discovery, explainable path risk scoring, chokepoints & remediations.
+                  </p>
+                </Link>
+                <Link
+                  to="/graph"
+                  className="group rounded-xl border border-[#14B8A6]/30 bg-[#14B8A6]/5 p-3.5 transition-all hover:border-[#14B8A6] hover:bg-[#14B8A6]/10"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+                      <Network className="h-4 w-4 text-[#0F766E]" />
+                      Topology Graph
+                    </span>
+                    <StatusBadge label="Phase 5" tone="healthy" />
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
+                    Cytoscape.js knowledge graph with centrality and blast-radius exploration.
+                  </p>
+                </Link>
+                <Link
+                  to="/vulnerabilities"
+                  className="group rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/5 p-3.5 transition-all hover:border-[#D97706] hover:bg-[#F59E0B]/10"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+                      <ShieldAlert className="h-4 w-4 text-[#B45309]" />
+                      Vulnerability Intel
+                    </span>
+                    <StatusBadge label="Phase 4" tone="medium" />
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
+                    NVD, CISA KEV, FIRST EPSS, MITRE ATT&CK enrichment & triage workbench.
+                  </p>
+                </Link>
+                <Link
+                  to="/scans"
+                  className="group rounded-xl border border-border-subtle bg-elevated/60 p-3.5 transition-all hover:border-border-strong hover:bg-elevated"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+                      <Server className="h-4 w-4 text-text-secondary" />
+                      Security Scans & Assets
+                    </span>
+                    <StatusBadge label="Active" tone="neutral" />
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
+                    Semgrep, OSV-Scanner & Trivy code, SBOM & repository assessments.
+                  </p>
+                </Link>
+              </div>
             </SurfaceCard>
           </section>
 

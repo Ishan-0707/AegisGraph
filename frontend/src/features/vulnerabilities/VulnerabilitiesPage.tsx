@@ -8,7 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -82,6 +82,7 @@ const PRIORITY_CHART_COLORS: Record<string, string> = {
 
 export function VulnerabilitiesPage() {
   const { activeWorkspace, activeRole } = useAuth();
+  const [searchParams] = useSearchParams();
   const canOperate = activeRole === "owner" || activeRole === "admin" || activeRole === "analyst";
 
   const [summary, setSummary] = useState<VulnerabilitySummary | null>(null);
@@ -90,7 +91,7 @@ export function VulnerabilitiesPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(searchParams.get("search") ?? "");
   const [priorityFilter, setPriorityFilter] = useState<PriorityLevel | "">("");
   const [severityFilter, setSeverityFilter] = useState("");
   const [triageFilter, setTriageFilter] = useState<TriageStatus | "">("");

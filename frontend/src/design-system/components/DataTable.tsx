@@ -18,6 +18,8 @@ export interface DataTableProps<T> {
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
+  onRowClick?: (row: T) => void;
+  activeRowKey?: string | null;
   emptyTitle?: string;
   emptyDescription?: string;
 }
@@ -29,6 +31,8 @@ export function DataTable<T>({
   isLoading = false,
   error = null,
   onRetry,
+  onRowClick,
+  activeRowKey = null,
   emptyTitle = "No records available",
   emptyDescription = "No entries match the current view.",
 }: DataTableProps<T>) {
@@ -45,30 +49,41 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-border-subtle">
+    <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
       <table className="w-full border-collapse text-left text-xs">
-        <thead className="border-b border-border-subtle bg-elevated/80 text-[11px] uppercase tracking-wider text-text-muted">
+        <thead className="border-b border-border-subtle bg-elevated text-[11px] font-semibold uppercase tracking-wider text-text-muted">
           <tr>
             {columns.map((col) => (
-              <th key={col.key} className={cn("px-3.5 py-2.5 font-medium", col.className)}>
+              <th key={col.key} className={cn("px-4 py-3 font-semibold", col.className)}>
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-border-subtle bg-surface">
-          {rows.map((row) => (
-            <tr
-              key={rowKey(row)}
-              className="transition-colors hover:bg-elevated/60"
-            >
-              {columns.map((col) => (
-                <td key={col.key} className={cn("px-3.5 py-2.5 text-text-secondary", col.className)}>
-                  {col.render(row)}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {rows.map((row) => {
+            const key = rowKey(row);
+            const isActive = activeRowKey !== null && key === activeRowKey;
+            return (
+              <tr
+                key={key}
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={cn(
+                  "transition-colors",
+                  onRowClick && "cursor-pointer",
+                  isActive
+                    ? "bg-accent-primary/8"
+                    : "hover:bg-elevated/75",
+                )}
+              >
+                {columns.map((col) => (
+                  <td key={col.key} className={cn("px-4 py-3 text-text-secondary", col.className)}>
+                    {col.render(row)}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>
