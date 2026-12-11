@@ -1,4 +1,5 @@
-import { Database, RefreshCw, Server, ShieldCheck } from "lucide-react";
+import { Boxes, Database, RefreshCw, Server, ShieldCheck } from "lucide-react";
+import { Link } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -24,6 +25,7 @@ import {
 } from "@/design-system/components";
 import type { PlatformModuleInfo, ServiceStatus } from "@/lib/api/system";
 
+import { useAuth } from "../auth/AuthContext";
 import type { SystemTelemetryState } from "../system/useSystemHealth";
 
 function toBadgeTone(status: ServiceStatus | undefined): BadgeTone {
@@ -69,6 +71,7 @@ export function FoundationDashboardPage({
 }: {
   telemetry: SystemTelemetryState;
 }) {
+  const { activeWorkspace } = useAuth();
   const { health, systemInfo, isLoading, error, refresh } = telemetry;
 
   const latencyChartData = health
@@ -87,10 +90,10 @@ export function FoundationDashboardPage({
   return (
     <div>
       <PageHeader
-        title="AegisGraph Foundation Preview"
-        description="Phase 1 infrastructure and enterprise dark-mode interface baseline. Displays live FastAPI, PostgreSQL (pgvector), and Redis connectivity without fabricated security metrics."
-        breadcrumbs={[{ label: "AegisGraph" }, { label: "Foundation Preview" }]}
-        badge={{ label: "Phase 1 · Foundation", tone: "info" }}
+        title="AegisGraph Control Overview"
+        description="Live infrastructure health, active workspace inventory status, and Phase 1–10 module readiness."
+        breadcrumbs={[{ label: "AegisGraph" }, { label: "Overview" }]}
+        badge={{ label: "Phase 2 · Workspaces & Assets", tone: "info" }}
         actions={
           <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -142,22 +145,10 @@ export function FoundationDashboardPage({
               detail={
                 health?.services.database.error ??
                 (health?.services.database.pgvector_enabled
-                  ? "Connected via SQLAlchemy 2.x"
+                  ? `pgvector v${health.services.database.pgvector_version ?? "enabled"}`
                   : "pgvector check pending")
               }
               icon={<Database className="h-4 w-4" />}
-            />
-            <MetricCard
-              label="pgvector Extension"
-              value={
-                health?.services.database.pgvector_enabled
-                  ? `v${health.services.database.pgvector_version ?? "enabled"}`
-                  : "Disabled"
-              }
-              statusLabel={health?.services.database.pgvector_enabled ? "ready" : "missing"}
-              statusTone={health?.services.database.pgvector_enabled ? "healthy" : "unhealthy"}
-              detail="Vector store readiness for Phase 8 RAG embeddings"
-              icon={<ShieldCheck className="h-4 w-4" />}
             />
             <MetricCard
               label="Redis 7"
@@ -170,7 +161,19 @@ export function FoundationDashboardPage({
               statusLabel={health?.services.redis.status ?? "unknown"}
               statusTone={toBadgeTone(health?.services.redis.status)}
               detail={health?.services.redis.error ?? "PING probe verified"}
-              icon={<Server className="h-4 w-4" />}
+              icon={<ShieldCheck className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Active Workspace Assets"
+              value={String(activeWorkspace?.asset_count ?? 0)}
+              statusLabel={activeWorkspace?.my_role ?? "none"}
+              statusTone="info"
+              detail={
+                activeWorkspace
+                  ? `${activeWorkspace.name} · ${activeWorkspace.member_count} member(s)`
+                  : "No active workspace selected"
+              }
+              icon={<Boxes className="h-4 w-4" />}
             />
           </section>
 
@@ -223,13 +226,21 @@ export function FoundationDashboardPage({
             </SurfaceCard>
 
             <SurfaceCard
-              title="Security Posture & Intelligence Workspace"
-              subtitle="Vulnerability, graph, and attack-path telemetry"
+              title="Security Assessments & Attack Intelligence"
+              subtitle="Scanners, threat feeds, and graph intelligence"
               className="lg:col-span-3"
             >
               <EmptyState
-                title="Security Assessments Not Yet Enabled"
-                description="Phase 1 establishes the verified foundation only. Asset inventory (Phase 2), Semgrep/OSV/Trivy ingestion (Phase 3), threat enrichment (Phase 4), Cytoscape topology (Phase 5), and attack-path risk scoring (Phase 6) will populate this workspace in upcoming phases."
+                title="Scanners & Graph Modules Scheduled for Phases 3–6"
+                description="Authentication, multi-workspace RBAC, manual asset inventory, and audit logging are active in Phase 2. Semgrep/OSV/Trivy scanning (Phase 3), NVD/KEV/EPSS enrichment (Phase 4), and Cytoscape attack-path analysis (Phases 5–6) will populate here next."
+                action={
+                  <Link
+                    to="/assets"
+                    className="inline-flex h-8 items-center rounded-md border border-accent-primary/40 bg-accent-primary/15 px-3 text-xs font-medium text-accent-primary hover:bg-accent-primary/25"
+                  >
+                    Manage Workspace Assets
+                  </Link>
+                }
               />
             </SurfaceCard>
           </section>
