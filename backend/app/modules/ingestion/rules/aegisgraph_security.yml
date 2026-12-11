@@ -1,0 +1,85 @@
+rules:
+  - id: aegisgraph.python.subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: Subprocess invoked with shell=True risks OS command injection.
+    metadata:
+      cwe: ["CWE-78"]
+      category: security
+      fix: Pass an explicit argument list to subprocess with shell=False.
+    patterns:
+      - pattern-either:
+          - pattern: subprocess.run(..., shell=True, ...)
+          - pattern: subprocess.Popen(..., shell=True, ...)
+          - pattern: subprocess.call(..., shell=True, ...)
+
+  - id: aegisgraph.python.eval-exec-usage
+    languages: [python]
+    severity: ERROR
+    message: Dynamic code execution via eval() or exec() can lead to remote code execution.
+    metadata:
+      cwe: ["CWE-94"]
+      category: security
+      fix: Replace eval/exec with ast.literal_eval or explicit dispatch logic.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+
+  - id: aegisgraph.python.unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: yaml.load() without SafeLoader allows arbitrary Python object deserialization.
+    metadata:
+      cwe: ["CWE-502"]
+      category: security
+      fix: Use yaml.safe_load(...) instead of yaml.load(...).
+    pattern: yaml.load($DATA)
+
+  - id: aegisgraph.python.sql-string-formatting
+    languages: [python]
+    severity: WARNING
+    message: Dynamic SQL query constructed via string formatting may allow SQL injection.
+    metadata:
+      cwe: ["CWE-89"]
+      category: security
+      fix: Use parameterized SQLAlchemy bind parameters instead of f-strings or string concatenation.
+    pattern-either:
+      - pattern: $CUR.execute(f"...")
+      - pattern: $CUR.execute("..." + $VAR)
+
+  - id: aegisgraph.python.weak-hash-md5-sha1
+    languages: [python]
+    severity: WARNING
+    message: Weak cryptographic hash algorithm (MD5/SHA1) detected.
+    metadata:
+      cwe: ["CWE-328"]
+      category: security
+      fix: Use SHA-256 or Argon2 for security-sensitive hashing.
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+
+  - id: aegisgraph.js.eval-or-innerhtml
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Dangerous DOM injection or dynamic code execution in JavaScript/TypeScript.
+    metadata:
+      cwe: ["CWE-79", "CWE-94"]
+      category: security
+      fix: Sanitize untrusted HTML or use safe React JSX bindings.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: $EL.innerHTML = $VAL
+
+  - id: aegisgraph.generic.hardcoded-secret-assignment
+    languages: [python, javascript, typescript]
+    severity: WARNING
+    message: Potential hardcoded credential or secret assignment detected.
+    metadata:
+      cwe: ["CWE-798"]
+      category: security
+      fix: Load secrets from environment variables or a dedicated secret manager.
+    pattern-either:
+      - pattern: API_KEY = "..."
+      - pattern: SECRET_KEY = "..."
+      - pattern: AWS_SECRET_ACCESS_KEY = "..."

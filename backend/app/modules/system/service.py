@@ -38,7 +38,7 @@ PLATFORM_MODULES: tuple[PlatformModuleInfo, ...] = (
         phase=3,
         key="ingestion",
         name="Security Ingestion & Assessment Engine",
-        status="not_implemented",
+        status="active",
     ),
     PlatformModuleInfo(
         phase=4,
@@ -130,8 +130,8 @@ def get_system_info(settings: Settings, engine: Engine) -> SystemInfoResponse:
         version=settings.app_version,
         environment=settings.app_env,
         api_version="v1",
-        current_phase=2,
-        phase_name="Authentication, Workspaces & Asset Management",
+        current_phase=3,
+        phase_name="Security Ingestion & Assessment Engine",
         timestamp=health.timestamp,
         runtime=RuntimeInfo(
             python_version=platform.python_version(),

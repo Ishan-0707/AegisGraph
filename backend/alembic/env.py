@@ -11,6 +11,7 @@ from app.core.database import Base
 from app.modules.assets import models as asset_models  # noqa: F401
 from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.ingestion import models as ingestion_models  # noqa: F401
 from app.modules.system import models as system_models  # noqa: F401
 from app.modules.workspaces import models as workspace_models  # noqa: F401
 

@@ -26,6 +26,12 @@ class Permission(StrEnum):
     ASSET_WRITE = "asset:write"
     ASSET_DELETE = "asset:delete"
 
+    SCAN_READ = "scan:read"
+    SCAN_CREATE = "scan:create"
+    SCAN_CANCEL = "scan:cancel"
+    ARTIFACT_UPLOAD = "artifact:upload"
+    FINDING_READ = "finding:read"
+
     AUDIT_READ = "audit:read"
 
 
@@ -40,6 +46,11 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.ASSET_READ,
             Permission.ASSET_WRITE,
             Permission.ASSET_DELETE,
+            Permission.SCAN_READ,
+            Permission.SCAN_CREATE,
+            Permission.SCAN_CANCEL,
+            Permission.ARTIFACT_UPLOAD,
+            Permission.FINDING_READ,
             Permission.AUDIT_READ,
         }
     ),
@@ -50,6 +61,11 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.ASSET_READ,
             Permission.ASSET_WRITE,
             Permission.ASSET_DELETE,
+            Permission.SCAN_READ,
+            Permission.SCAN_CREATE,
+            Permission.SCAN_CANCEL,
+            Permission.ARTIFACT_UPLOAD,
+            Permission.FINDING_READ,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -57,6 +73,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.WORKSPACE_READ,
             Permission.MEMBER_READ,
             Permission.ASSET_READ,
+            Permission.SCAN_READ,
+            Permission.FINDING_READ,
         }
     ),
 }
