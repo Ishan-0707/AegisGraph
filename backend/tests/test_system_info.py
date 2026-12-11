@@ -29,8 +29,9 @@ def test_system_info_returns_honest_phase1_modules(
     payload = response.json()
     assert payload["name"] == "AegisGraph"
     assert payload["api_version"] == "v1"
-    assert payload["current_phase"] == 2
+    assert payload["current_phase"] == 3
     assert len(payload["modules"]) == 10
     assert payload["modules"][0]["status"] == "active"
     assert payload["modules"][1]["status"] == "active"
-    assert all(m["status"] == "not_implemented" for m in payload["modules"][2:])
+    assert payload["modules"][2]["status"] == "active"
+    assert all(m["status"] == "not_implemented" for m in payload["modules"][3:])

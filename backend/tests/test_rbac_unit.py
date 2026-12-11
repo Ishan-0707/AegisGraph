@@ -19,10 +19,16 @@ def test_rbac_permission_matrix() -> None:
 
     assert has_permission(WorkspaceRole.ANALYST, Permission.ASSET_WRITE) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.ASSET_DELETE) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.SCAN_CREATE) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.ARTIFACT_UPLOAD) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.MEMBER_MANAGE) is False
     assert has_permission(WorkspaceRole.ANALYST, Permission.AUDIT_READ) is False
 
     assert has_permission(WorkspaceRole.VIEWER, Permission.ASSET_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.SCAN_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.FINDING_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.SCAN_CREATE) is False
+    assert has_permission(WorkspaceRole.VIEWER, Permission.ARTIFACT_UPLOAD) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.ASSET_WRITE) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.AUDIT_READ) is False
 

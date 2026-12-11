@@ -57,6 +57,12 @@ const MOCK_INFO: SystemInfoResponse = {
       phase: 3,
       key: "ingestion",
       name: "Security Ingestion & Assessment Engine",
+      status: "active",
+    },
+    {
+      phase: 4,
+      key: "vuln_intel",
+      name: "Vulnerability & Threat Intelligence",
       status: "not_implemented",
     },
   ],
@@ -188,8 +194,8 @@ describe("AegisGraph App Foundation & Auth Guard", () => {
       expect(screen.getByText("Backend Connected")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("link", { name: /security scans/i }));
-    expect(screen.getByText("Security Scans Is Not Yet Implemented")).toBeInTheDocument();
-    expect(screen.getByText("Scheduled · Phase 3")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: /vulnerability intel/i }));
+    expect(screen.getByText("Vulnerability Intel Is Not Yet Implemented")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled · Phase 4")).toBeInTheDocument();
   });
 });
