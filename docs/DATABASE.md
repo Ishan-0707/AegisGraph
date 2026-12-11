@@ -27,8 +27,10 @@
   - Workspace-scoped canonical intelligence: `vulnerability_findings` (unique `(workspace_id, fingerprint)`, raw intel columns separate from derived `priority_score`/`priority_level`/`priority_explanation` and triage workflow), `vulnerability_observations` (unique `security_finding_id`, preserving multi-scanner evidence), `vulnerability_attack_techniques` (rationale-backed ATT&CK links), and immutable `vulnerability_triage_events`.
 - **Phase 5 (`0005_graph_infrastructure`):**
   - Workspace-scoped persistent knowledge graph tables: `graph_nodes` (`id`, `workspace_id`, `entity_type`, unique `(workspace_id, node_key)`, `display_name`, `source_entity_type`, `source_entity_id`, `attributes_json`, `provenance_json`, `is_active`, `first_seen_at`, `last_seen_at`), `graph_edges` (`id`, `workspace_id`, `source_node_id`, `target_node_id`, `relationship_type`, `classification` `observed|inferred`, `confidence`, `evidence_ref`, `provenance_source`, `metadata_json`, `is_active`, unique `(workspace_id, source_node_id, target_node_id, relationship_type)`), and `graph_sync_runs` (sync execution status, Celery task ID, mode, counts, error messages).
+- **Phase 6A (`0006_attack_paths_risk_engine`):**
+  - Workspace-scoped attack-path intelligence tables: `entry_point_classifications` (unique `(workspace_id, node_key)`), `crown_jewel_designations` (unique `(workspace_id, node_key)`), `attack_path_analysis_runs` (methodology version, hop/inference bounds, aggregate counts), `attack_paths` (unique `(analysis_run_id, path_signature)`, derived risk score/level, confidence, evidence coverage, JSONB breakdown/explanation/uncertainty), `attack_path_steps` (ordered transitions with `observed_status`, preconditions, limitations, CVE/MITRE refs), `attack_path_chokepoints`, and `attack_path_remediations` (`evidence_supported|best_practice`, advisory non-destructive note).
 
-Future-phase domain tables (attack paths, ML features, RAG embeddings, investigations) remain deferred to Phases 6–9.
+Future-phase domain tables (ML telemetry/models/detections, RAG embeddings, simulations, investigations) remain deferred to Phases 7–9.
 
 ## Persistent Volumes
 

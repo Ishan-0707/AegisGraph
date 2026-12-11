@@ -153,3 +153,25 @@ This log records phase completions, architectural decisions, database migrations
   - Backend API container `pytest -v` (`RUN_INFRA_TESTS=1`): **44 passed, 1 skipped in 15.30s** (`test_real_scanner_binaries_execute_when_installed` skipped on API image).
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**16 passed across 7 test files**), and `npm run build`: all passed.
   - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.
+
+
+---
+
+## Phase 6: Attack Path Analysis & Risk Engine + Frontend Experience Modernization (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **Phase 6A — Attack Path Analysis & Risk Engine (`app/modules/attack_paths/`, `alembic/versions/0006_attack_paths_risk_engine.py`):**
+    - Persistent workspace-scoped schema (`entry_point_classifications`, `crown_jewel_designations`, `attack_path_analysis_runs`, `attack_paths`, `attack_path_steps`, `attack_path_chokepoints`, `attack_path_remediations`), reversible `0006` migration verified via `downgrade -> upgrade`, RBAC permissions (`ATTACK_PATH_READ`, `ATTACK_PATH_MANAGE`), and audit trail events.
+    - Entry-point auto-detection (`pathfinder.py`) matching explicit exposure tags, KEV findings, high-priority CVEs, and open apps (never inferring internet exposure from IP alone); Crown-jewel designations preserving manual control and never auto-marking all production assets.
+    - Bounded NetworkX discovery excluding `workspace` hub pivots, preserving `observed` vs `inferred` transitions, preconditions, limitations, deterministic scoring (`ap-risk-v1.0` keeping raw CVSS/EPSS separate), shared chokepoint ranking (`chokepoints.py`), and non-destructive `evidence_supported` vs `best_practice` remediations.
+    - Celery task `aegisgraph.run_attack_path_analysis` + full `/api/v1/workspaces/{workspace_id}/attack-paths/*` REST APIs.
+  - **Phase 6B — Frontend Visual Upgrade & Experience Modernization (`frontend/src/`):**
+    - Upgraded shared enterprise components (`MetricCard`, `SurfaceCard`, `DataTable`, `PageHeader`, `Button`, `Tabs`) and modernized `Sidebar` (active tenant footer, left indicator pill) & `TopBar` (global jump search bar, User Profile dropdown menu, notification shortcuts) while strictly retaining the approved hybrid dark-chrome / off-white-workspace / dark-canvas palette with zero theme switcher.
+    - Built flagship **Attack Path Explorer & Dashboard** (`/attack-paths`: interactive dark Cytoscape.js canvas highlighting multi-hop chains, entry-point & crown-jewel node shapes/borders, solid vs dashed edges, Recharts risk distribution, chokepoints table, remediations, and entry-point/crown-jewel governance) plus **Attack Path Detail & Investigation Workbench** (`/attack-paths/:pathId`), and modernized Control Overview quick-launch cards.
+- **Verification Results (2026-12-12):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **49 passed, 0 failed in 24.68s** (including Phase 6A scoring/ORM unit tests, Phase 6 end-to-end discovery/scoring/chokepoint/remediation/RBAC/isolation integration tests, plus all Phase 1–5 suites).
+  - Backend API container `pytest -v` (`RUN_INFRA_TESTS=1`): **48 passed, 1 skipped in 21.41s** (`test_real_scanner_binaries_execute_when_installed` skipped on API image).
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**17 passed across 8 test files**), and `npm run build`: all passed.
+  - Alembic downgrade `0006 -> 0005 -> upgrade head`, `docker compose config --quiet`, root infra tests (**2 passed**), and live HTTP `200` checks: all verified.
+  - Browser QA note: Chrome DevTools remote debugging was not active (`DevToolsActivePort` missing), recorded as pending live-browser verification.
