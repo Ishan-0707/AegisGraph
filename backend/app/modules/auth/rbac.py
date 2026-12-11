@@ -36,6 +36,9 @@ class Permission(StrEnum):
     VULN_TRIAGE = "vuln:triage"
     INTEL_SYNC = "intel:sync"
 
+    GRAPH_READ = "graph:read"
+    GRAPH_SYNC = "graph:sync"
+
     AUDIT_READ = "audit:read"
 
 
@@ -58,6 +61,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.VULN_READ,
             Permission.VULN_TRIAGE,
             Permission.INTEL_SYNC,
+            Permission.GRAPH_READ,
+            Permission.GRAPH_SYNC,
             Permission.AUDIT_READ,
         }
     ),
@@ -76,6 +81,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.VULN_READ,
             Permission.VULN_TRIAGE,
             Permission.INTEL_SYNC,
+            Permission.GRAPH_READ,
+            Permission.GRAPH_SYNC,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -86,6 +93,7 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.SCAN_READ,
             Permission.FINDING_READ,
             Permission.VULN_READ,
+            Permission.GRAPH_READ,
         }
     ),
 }

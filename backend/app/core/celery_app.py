@@ -11,7 +11,11 @@ celery_app = Celery(
     "aegisgraph",
     broker=settings.redis_url,
     backend=settings.redis_url,
-    include=["app.modules.ingestion.tasks", "app.modules.vuln_intel.tasks"],
+    include=[
+        "app.modules.ingestion.tasks",
+        "app.modules.vuln_intel.tasks",
+        "app.modules.graph.tasks",
+    ],
 )
 
 celery_app.conf.update(

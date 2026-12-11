@@ -50,7 +50,7 @@ PLATFORM_MODULES: tuple[PlatformModuleInfo, ...] = (
         phase=5,
         key="graph",
         name="Graph Infrastructure & Relationship Intelligence",
-        status="not_implemented",
+        status="active",
     ),
     PlatformModuleInfo(
         phase=6,
@@ -130,8 +130,8 @@ def get_system_info(settings: Settings, engine: Engine) -> SystemInfoResponse:
         version=settings.app_version,
         environment=settings.app_env,
         api_version="v1",
-        current_phase=4,
-        phase_name="Vulnerability & Threat Intelligence",
+        current_phase=5,
+        phase_name="Graph Infrastructure & Relationship Intelligence",
         timestamp=health.timestamp,
         runtime=RuntimeInfo(
             python_version=platform.python_version(),

@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.modules.assets.router import router as assets_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
+from app.modules.graph.router import router as graph_router
 from app.modules.ingestion.router import router as ingestion_router
 from app.modules.system.router import router as system_router
 from app.modules.vuln_intel.router import router as vuln_intel_router
@@ -18,3 +19,4 @@ api_v1_router.include_router(assets_router)
 api_v1_router.include_router(audit_router)
 api_v1_router.include_router(ingestion_router)
 api_v1_router.include_router(vuln_intel_router)
+api_v1_router.include_router(graph_router)
