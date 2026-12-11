@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.modules.assets.router import router as assets_router
+from app.modules.attack_paths.router import router as attack_paths_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.graph.router import router as graph_router
@@ -20,3 +21,4 @@ api_v1_router.include_router(audit_router)
 api_v1_router.include_router(ingestion_router)
 api_v1_router.include_router(vuln_intel_router)
 api_v1_router.include_router(graph_router)
+api_v1_router.include_router(attack_paths_router)

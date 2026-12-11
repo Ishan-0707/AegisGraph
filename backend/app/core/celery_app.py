@@ -15,6 +15,7 @@ celery_app = Celery(
         "app.modules.ingestion.tasks",
         "app.modules.vuln_intel.tasks",
         "app.modules.graph.tasks",
+        "app.modules.attack_paths.tasks",
     ],
 )
 
