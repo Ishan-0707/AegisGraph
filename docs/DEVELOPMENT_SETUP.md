@@ -20,6 +20,9 @@ Key variables:
 - `REDIS_HOST_PORT` (default `6379`) and `REDIS_URL`: Redis connection configuration.
 - `BACKEND_HOST_PORT` (default `8000`): FastAPI port.
 - `VITE_API_BASE_URL` (default `http://localhost:8000`): Frontend target API base URL.
+- `INGESTION_STORAGE_DIR` (default `/var/lib/aegisgraph/ingestion`): Shared workspace ingestion storage directory mounted on `backend` and `worker`.
+- `MAX_INGESTION_UPLOAD_BYTES` / `MAX_ARCHIVE_UNCOMPRESSED_BYTES` / `MAX_ARCHIVE_FILES`: Upload and archive extraction safety bounds.
+- `SCANNER_TIMEOUT_SECONDS` / `GIT_CLONE_TIMEOUT_SECONDS` / `ALLOWED_REPO_HOSTS`: Subprocess timeouts and authorized HTTPS Git host allowlist.
 
 Never store real API keys, tokens, or production credentials in `.env.example` or Git history.
 
@@ -29,12 +32,12 @@ Never store real API keys, tokens, or production credentials in `.env.example` o
 # Validate Compose syntax
 docker compose config -q
 
-# Build and start PostgreSQL (pgvector), Redis, and FastAPI backend
+# Build and start PostgreSQL (pgvector), Redis, FastAPI backend, and Celery scanner worker
 docker compose up -d --build
 
 # Inspect service health and logs
 docker compose ps
-docker compose logs -f backend
+docker compose logs -f backend worker
 
 # Stop services (preserving persistent volumes)
 docker compose down
@@ -42,10 +45,10 @@ docker compose down
 
 ## Testing Commands
 
-### Backend Unit & API Tests (inside container or local Python 3.12+ venv)
+### Backend Unit, Lint & Real-Scanner Integration Tests
 ```bash
-docker compose exec backend pytest
-docker compose exec backend ruff check app tests
+docker compose exec worker ruff check app tests
+docker compose exec -e RUN_INFRA_TESTS=1 worker pytest -v
 ```
 
 ### Live Infrastructure Integration Tests (PostgreSQL, pgvector, Redis, Alembic)

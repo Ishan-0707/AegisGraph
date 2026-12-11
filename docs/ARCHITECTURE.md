@@ -49,6 +49,10 @@ AegisGraph uses a **modular monolith** architecture so domain logic remains stri
    - **Access Tokens** (`15m` HS256 JWT) are stored strictly in React memory (`Authorization: Bearer`), avoiding `localStorage` XSS exfiltration risks.
    - **Refresh Tokens** (`7d` HS256 JWT, SHA-256 hashed in `refresh_tokens`) are stored in an `HttpOnly`, `SameSite=Lax`, path-scoped (`/api/v1/auth`) cookie with rotation and reuse detection. In local HTTP development (`COOKIE_SECURE=false`), cookies operate over localhost HTTP; production deployments must enforce HTTPS with `COOKIE_SECURE=true`.
    - **RBAC & Non-Enumeration:** Missing or unauthorized workspaces return `404` (rather than `403`) to prevent cross-tenant workspace ID enumeration, while insufficient permissions inside an authorized workspace return `403` and record an `authz.permission_denied` audit log.
+7. **Asynchronous Security Ingestion & Scanner Execution (Phase 3):**
+   - **Shared Ingestion Storage:** Validated uploads (files, ZIP/TAR archives, CycloneDX/SPDX SBOMs, pre-generated reports) are hashed (`SHA-256`) and written under workspace-scoped directories on `aegisgraph_ingestion_data`.
+   - **Celery Worker Separation (`Dockerfile.worker`):** Scanner binaries (`semgrep` `1.189.0`, `osv-scanner` `2.7.1`, `trivy` `0.77.0`) run in the dedicated `worker` container with `shell=False`, POSIX process-group timeouts, archive bomb/symlink/traversal guards, SSRF IP/host guards on HTTPS repositories, and secret redaction on excerpts.
+   - **Normalization Without Fabrication:** Scanner outputs and SBOM components normalize into `security_findings` and `asset_packages` preserving exact scanner provenance (`scanner_version`, `raw_source_ref`, `fingerprint`). Advanced CVE enrichment, KEV, EPSS, and ATT&CK correlation remain deferred to Phase 4.
 
 ## Frontend Design Principles
 
