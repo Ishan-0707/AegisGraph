@@ -25,6 +25,8 @@ def test_rbac_permission_matrix() -> None:
     assert has_permission(WorkspaceRole.ANALYST, Permission.INTEL_SYNC) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.GRAPH_READ) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.GRAPH_SYNC) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.ATTACK_PATH_READ) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.ATTACK_PATH_MANAGE) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.MEMBER_MANAGE) is False
     assert has_permission(WorkspaceRole.ANALYST, Permission.AUDIT_READ) is False
 
@@ -33,6 +35,8 @@ def test_rbac_permission_matrix() -> None:
     assert has_permission(WorkspaceRole.VIEWER, Permission.FINDING_READ) is True
     assert has_permission(WorkspaceRole.VIEWER, Permission.VULN_READ) is True
     assert has_permission(WorkspaceRole.VIEWER, Permission.GRAPH_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.ATTACK_PATH_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.ATTACK_PATH_MANAGE) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.GRAPH_SYNC) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.VULN_TRIAGE) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.INTEL_SYNC) is False
