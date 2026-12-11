@@ -15,7 +15,7 @@ const MOCK_HEALTH: HealthResponse = {
       status: "healthy",
       latency_ms: 2.4,
       pgvector_enabled: true,
-      pgvector_version: "0.8.0",
+      pgvector_version: "1.0.0",
       error: null,
     },
     redis: {
@@ -31,13 +31,13 @@ const MOCK_INFO: SystemInfoResponse = {
   version: "0.1.0",
   environment: "development",
   api_version: "v1",
-  current_phase: 1,
-  phase_name: "Project Foundation & Design System",
+  current_phase: 2,
+  phase_name: "Authentication, Workspaces & Asset Management",
   timestamp: "2026-12-11T16:30:00Z",
   runtime: {
-    python_version: "3.12.8",
-    fastapi_version: "0.115.0",
-    sqlalchemy_version: "2.0.36",
+    python_version: "3.12.16",
+    fastapi_version: "0.167.0",
+    sqlalchemy_version: "2.1.10",
   },
   services: MOCK_HEALTH.services,
   modules: [
@@ -51,14 +51,71 @@ const MOCK_INFO: SystemInfoResponse = {
       phase: 2,
       key: "auth_assets",
       name: "Authentication, Workspaces & Asset Management",
+      status: "active",
+    },
+    {
+      phase: 3,
+      key: "ingestion",
+      name: "Security Ingestion & Assessment Engine",
       status: "not_implemented",
     },
   ],
 };
 
-function mockFetchSuccess() {
+const MOCK_SESSION = {
+  access_token: "test-access-token",
+  token_type: "bearer",
+  expires_in: 900,
+  user: {
+    id: "u-1",
+    email: "owner@aegis.local",
+    full_name: "Alex Owner",
+    is_active: true,
+    default_workspace_id: "ws-1",
+    created_at: "2026-12-11T16:00:00Z",
+  },
+};
+
+const MOCK_WORKSPACES = [
+  {
+    id: "ws-1",
+    name: "Core Production",
+    slug: "core-prod-abc123",
+    description: "Primary workspace",
+    is_archived: false,
+    archived_at: null,
+    created_by: "u-1",
+    created_at: "2026-12-11T16:00:00Z",
+    updated_at: "2026-12-11T16:00:00Z",
+    my_role: "owner",
+    is_default: true,
+    member_count: 1,
+    asset_count: 3,
+  },
+];
+
+function mockAuthenticatedSession({ failHealth = false } = {}) {
   return vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
     const url = String(input);
+    if (url.endsWith("/api/v1/auth/refresh")) {
+      return Promise.resolve(
+        new Response(JSON.stringify(MOCK_SESSION), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }
+    if (url.includes("/api/v1/workspaces")) {
+      return Promise.resolve(
+        new Response(JSON.stringify(MOCK_WORKSPACES), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    }
+    if (failHealth) {
+      return Promise.reject(new Error("ECONNREFUSED"));
+    }
     if (url.endsWith("/api/v1/health")) {
       return Promise.resolve(
         new Response(JSON.stringify(MOCK_HEALTH), {
@@ -76,27 +133,44 @@ function mockFetchSuccess() {
   });
 }
 
-describe("AegisGraph App Foundation", () => {
+describe("AegisGraph App Foundation & Auth Guard", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    sessionStorage.clear();
     window.history.pushState({}, "", "/");
   });
 
-  it("renders Foundation Preview with live backend health and no theme switcher", async () => {
-    mockFetchSuccess();
+  it("redirects unauthenticated visitors to /login", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({ error: { code: "refresh_token_missing", message: "Missing" } }),
+        { status: 401, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText("Sign in to AegisGraph")).toBeInTheDocument();
+    });
+  });
+
+  it("renders Control Overview with live backend health and no theme switcher", async () => {
+    mockAuthenticatedSession();
     render(<App />);
 
-    expect(screen.getByText("AegisGraph Foundation Preview")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText("AegisGraph Control Overview")).toBeInTheDocument();
+    });
     await waitFor(() => {
       expect(screen.getByText("Backend Connected")).toBeInTheDocument();
     });
-    expect(screen.getByText("v0.8.0")).toBeInTheDocument();
-    expect(screen.getByText("Project Foundation & Design System")).toBeInTheDocument();
+    expect(screen.getByText("pgvector v1.0.0")).toBeInTheDocument();
+    expect(screen.getByText("Authentication, Workspaces & Asset Management")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /theme|light/i })).not.toBeInTheDocument();
   });
 
-  it("renders error state and unreachable indicator when backend fails", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("ECONNREFUSED"));
+  it("renders error state and unreachable indicator when backend health fails", async () => {
+    mockAuthenticatedSession({ failHealth: true });
     render(<App />);
 
     await waitFor(() => {
@@ -106,7 +180,7 @@ describe("AegisGraph App Foundation", () => {
   });
 
   it("navigates to future phase placeholder without fabricating data", async () => {
-    mockFetchSuccess();
+    mockAuthenticatedSession();
     const user = userEvent.setup();
     render(<App />);
 
@@ -114,10 +188,8 @@ describe("AegisGraph App Foundation", () => {
       expect(screen.getByText("Backend Connected")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("link", { name: /assets & crown jewels/i }));
-    expect(
-      screen.getByText("Assets & Crown Jewels Is Not Yet Implemented"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Scheduled · Phase 2")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: /security scans/i }));
+    expect(screen.getByText("Security Scans Is Not Yet Implemented")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled · Phase 3")).toBeInTheDocument();
   });
 });
