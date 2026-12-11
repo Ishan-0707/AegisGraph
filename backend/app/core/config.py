@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     nvd_rate_limit_delay_seconds: float = Field(default=0.7, ge=0.0, le=30.0)
     intel_sync_max_cves_per_run: int = Field(default=50, ge=1, le=500)
 
+    # Strictly development-only demo bootstrap & auto-login
+    demo_seed_enabled: bool = False
+    dev_auto_login_enabled: bool = False
+    demo_user_email: str = Field(default="demo@aegisgraph.example", min_length=5)
+    demo_user_password: str | None = Field(default=None, repr=False)
+    demo_user_full_name: str = Field(default="Demo Security Lead", min_length=2)
+    demo_workspace_name: str = Field(default="AegisGraph Demo Environment", min_length=2)
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:
@@ -102,12 +110,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        """Disallow default JWT secret outside development/test environments."""
-        if (
-            self.app_env in ("staging", "production")
-            and self.jwt_secret_key == _DEV_DEFAULT_JWT_SECRET
-        ):
-            raise ValueError("JWT_SECRET_KEY must be explicitly set in staging/production")
+        """Disallow default JWT secret and dev-only auth outside dev/test environments."""
+        if self.app_env in ("staging", "production"):
+            if self.jwt_secret_key == _DEV_DEFAULT_JWT_SECRET:
+                raise ValueError("JWT_SECRET_KEY must be explicitly set in staging/production")
+            if self.dev_auto_login_enabled or self.demo_seed_enabled:
+                raise ValueError(
+                    "DEV_AUTO_LOGIN_ENABLED and DEMO_SEED_ENABLED must be false in "
+                    "staging/production"
+                )
         return self
 
 

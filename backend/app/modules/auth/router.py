@@ -22,6 +22,7 @@ from app.modules.auth.schemas import (
 )
 from app.modules.auth.security import decode_token
 from app.modules.auth.service import (
+    dev_auto_login_user,
     login_user,
     logout_session,
     refresh_session,
@@ -93,6 +94,26 @@ def login(
         db,
         email=payload.email,
         password=payload.password,
+        settings=settings,
+        ip_address=get_client_ip(request),
+    )
+    _set_refresh_cookie(response, raw_refresh, settings)
+    return session_resp
+
+
+@router.post(
+    "/dev-auto-login",
+    response_model=AuthSessionResponse,
+    summary="Development-only automatic sign-in for the local demo account",
+)
+def dev_auto_login(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthSessionResponse:
+    settings: Settings = request.app.state.settings
+    session_resp, raw_refresh = dev_auto_login_user(
+        db,
         settings=settings,
         ip_address=get_client_ip(request),
     )

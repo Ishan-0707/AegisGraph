@@ -51,6 +51,15 @@ export async function refreshAuthSession(): Promise<AuthSessionResponse> {
   return data;
 }
 
+export async function devAutoLogin(): Promise<AuthSessionResponse> {
+  const { data } = await apiRequest<AuthSessionResponse>("/api/v1/auth/dev-auto-login", {
+    method: "POST",
+    skipAuth: true,
+    skipRefreshRetry: true,
+  });
+  return data;
+}
+
 export async function logoutAccount(): Promise<void> {
   await apiRequest<null>("/api/v1/auth/logout", {
     method: "POST",

@@ -372,3 +372,55 @@ def update_default_workspace(
     db.commit()
     db.refresh(user)
     return UserProfile.model_validate(user)
+
+
+def dev_auto_login_user(
+    db: Session,
+    *,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> tuple[AuthSessionResponse, str]:
+    """Issue a real JWT + refresh-cookie session for the demo user in local development only.
+
+    Strictly forbidden unless APP_ENV == 'development' and DEV_AUTO_LOGIN_ENABLED is true.
+    """
+    from app.modules.auth.demo_seed import is_dev_auto_login_active, seed_demo_environment
+
+    if not is_dev_auto_login_active(settings):
+        raise AppError(
+            "Development automatic sign-in is disabled.",
+            code="dev_auto_login_disabled",
+            status_code=404,
+        )
+
+    seeded = seed_demo_environment(db, settings=settings)
+    if seeded is None:
+        raise AppError(
+            "Demo environment unavailable.",
+            code="dev_auto_login_unavailable",
+            status_code=404,
+        )
+
+    user, demo_ws = seeded
+    if not user.is_active:
+        raise AppError(
+            "Demo account is disabled.",
+            code="user_inactive_or_missing",
+            status_code=401,
+        )
+
+    session_resp, raw_refresh = _issue_session_tokens(db, user=user, settings=settings)
+    record_audit_event(
+        db,
+        action="auth.dev_auto_login.success",
+        resource_type="auth",
+        resource_id=str(user.id),
+        outcome="success",
+        workspace_id=demo_ws.id,
+        actor_user_id=user.id,
+        actor_email=user.email,
+        metadata={"mode": "dev_auto_login"},
+        ip_address=ip_address,
+    )
+    db.commit()
+    return session_resp, raw_refresh

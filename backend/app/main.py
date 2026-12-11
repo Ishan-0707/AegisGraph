@@ -38,6 +38,19 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             settings.app_version,
             settings.app_env,
         )
+        if settings.app_env == "development" and (
+            settings.demo_seed_enabled or settings.dev_auto_login_enabled
+        ):
+            from app.modules.auth.demo_seed import seed_demo_environment
+
+            db = session_factory()
+            try:
+                seed_demo_environment(db, settings=settings)
+            except Exception as exc:  # noqa: BLE001
+                db.rollback()
+                logger.warning("Local demo bootstrap skipped: %s", type(exc).__name__)
+            finally:
+                db.close()
         try:
             yield
         finally:

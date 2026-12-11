@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import {
+  devAutoLogin,
   loginAccount,
   logoutAccount,
   refreshAuthSession,
@@ -22,6 +23,7 @@ import { registerAuthHandlers } from "@/lib/api/client";
 import { fetchWorkspaces, type Workspace, type WorkspaceRole } from "@/lib/api/workspaces";
 
 const ACTIVE_WORKSPACE_STORAGE_KEY = "aegisgraph_active_workspace_id";
+const MANUAL_LOGOUT_STORAGE_KEY = "aegisgraph_manual_logout";
 
 export interface AuthContextValue {
   user: UserProfile | null;
@@ -147,6 +149,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await applySession(session);
       } catch {
         if (!mounted) return;
+        const manuallyLoggedOut = sessionStorage.getItem(MANUAL_LOGOUT_STORAGE_KEY) === "1";
+        if (!manuallyLoggedOut) {
+          try {
+            const devSession = await devAutoLogin();
+            if (!mounted) return;
+            await applySession(devSession);
+            return;
+          } catch {
+            // Disabled in production/staging or when DEV_AUTO_LOGIN_ENABLED=false
+          }
+        }
+        if (!mounted) return;
         applyToken(null);
         setUser(null);
         setWorkspaces([]);
@@ -164,6 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(
     async (payload: { email: string; password: string }) => {
+      sessionStorage.removeItem(MANUAL_LOGOUT_STORAGE_KEY);
       const session = await loginAccount(payload);
       await applySession(session);
     },
@@ -177,6 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string;
       workspace_name?: string;
     }) => {
+      sessionStorage.removeItem(MANUAL_LOGOUT_STORAGE_KEY);
       const session = await registerAccount(payload);
       await applySession(session);
     },
@@ -184,6 +200,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    sessionStorage.setItem(MANUAL_LOGOUT_STORAGE_KEY, "1");
     try {
       await logoutAccount();
     } finally {
