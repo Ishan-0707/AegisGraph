@@ -25,8 +25,10 @@
 - **Phase 4 (`0004_vuln_threat_intel`):**
   - Global threat catalogs: `cve_catalog` (NVD metadata & cache status), `kev_entries` (CISA KEV catalog), `epss_scores` & historical `epss_observations` (unique `(cve_id, score_date)`), `mitre_techniques`, and `intel_sync_runs` (provider status telemetry).
   - Workspace-scoped canonical intelligence: `vulnerability_findings` (unique `(workspace_id, fingerprint)`, raw intel columns separate from derived `priority_score`/`priority_level`/`priority_explanation` and triage workflow), `vulnerability_observations` (unique `security_finding_id`, preserving multi-scanner evidence), `vulnerability_attack_techniques` (rationale-backed ATT&CK links), and immutable `vulnerability_triage_events`.
+- **Phase 5 (`0005_graph_infrastructure`):**
+  - Workspace-scoped persistent knowledge graph tables: `graph_nodes` (`id`, `workspace_id`, `entity_type`, unique `(workspace_id, node_key)`, `display_name`, `source_entity_type`, `source_entity_id`, `attributes_json`, `provenance_json`, `is_active`, `first_seen_at`, `last_seen_at`), `graph_edges` (`id`, `workspace_id`, `source_node_id`, `target_node_id`, `relationship_type`, `classification` `observed|inferred`, `confidence`, `evidence_ref`, `provenance_source`, `metadata_json`, `is_active`, unique `(workspace_id, source_node_id, target_node_id, relationship_type)`), and `graph_sync_runs` (sync execution status, Celery task ID, mode, counts, error messages).
 
-Future-phase domain tables (graph nodes/edges, attack paths, ML features, RAG embeddings, investigations) remain deferred to Phases 5–9.
+Future-phase domain tables (attack paths, ML features, RAG embeddings, investigations) remain deferred to Phases 6–9.
 
 ## Persistent Volumes
 

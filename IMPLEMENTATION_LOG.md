@@ -127,3 +127,29 @@ This log records phase completions, architectural decisions, database migrations
   - Live external feed probe inside Docker: verified FIRST EPSS (`CVE-2021-44228` `0.99999`), CISA KEV (`1,825` entries), and NIST NVD (`10.0 critical`) live responses.
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**15 passed across 6 test files**), and `npm run build`: all passed.
   - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.
+
+
+---
+
+## Phase 5: Graph Infrastructure & Relationship Intelligence (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **PostgreSQL Knowledge Graph Persistence (`app/modules/graph/models.py`, `alembic/versions/0005_graph_infrastructure.py`):**
+    - Added workspace-scoped `graph_nodes`, `graph_edges`, and `graph_sync_runs` with uniqueness constraints (`uq_graph_nodes_ws_key`, `uq_graph_edges_ws_src_tgt_type`), check constraints on 13 relationship types, `observed|inferred` classification, `[0, 1]` confidence bounds, and cascade-safe workspace foreign keys.
+  - **Idempotent Factual Synchronization (`app/modules/graph/sync.py`):**
+    - Deterministic `ON CONFLICT DO UPDATE` upserts connecting `workspace`, `asset`, `repository`, `software_package`, `vulnerability`, `finding`, `detection`, `user`, `identity`, `network_address`, and `sensitive_resource` entities strictly from verified Phase 2–4 records (`workspaces`, `assets`, `asset_packages`, `vulnerability_findings`, `vulnerability_observations`, `security_findings`, `security_artifacts`, `workspace_memberships`, `users`).
+    - Explicitly classifies observed vs inferred links (`HAS_ASSET`, `RUNS_PACKAGE`, `HAS_VULNERABILITY`, `AFFECTED_BY`, `TRIGGERED`, `OBSERVED_ON`, `CONTAINS`, `AUTHENTICATES_TO` as `observed`; IP `CONNECTS_TO` and declared `business_owner` `ASSOCIATED_WITH` / `HAS_PERMISSION` as `inferred`), deactivates stale nodes/edges on asset archival/removal, and emits zero fabricated network or access links.
+  - **NetworkX Analytics (`app/modules/graph/analytics.py`):**
+    - Workspace-isolated `networkx.DiGraph` engine implementing `compute_graph_overview`, `compute_centrality_analytics` (degree + deterministic sampled betweenness `k<=100`, `seed=42`), `compute_connected_components`, bounded `extract_k_hop_neighborhood`, and `compute_blast_radius`, with explicit methodology notes and deferred Phase 6 attack-path risk scoring.
+  - **RBAC, Celery Task & APIs (`app/modules/graph/router.py`, `service.py`, `tasks.py`, `app/modules/auth/rbac.py`):**
+    - Added `GRAPH_READ` (all roles) and `GRAPH_SYNC` (Owner/Admin/Analyst) permissions, Celery task `aegisgraph.run_graph_sync`, and `/api/v1/workspaces/{workspace_id}/graph/*` endpoints (`overview`, `visualization`, `nodes`, `nodes/{id}`, `nodes/{id}/neighborhood`, `nodes/{id}/blast-radius`, `edges`, `edges/{id}`, `entities/{type}/{source_id}/relationships`, `analytics/centrality`, `analytics/components`, `sync-runs`, `sync`) plus `GRAPH_SYNC` audit logging.
+  - **Frontend Hybrid Visual System & Attack Graph Explorer (`frontend/src/design-system/`, `frontend/src/features/graph/`):**
+    - Transitioned shared tokens and components to the unified **Hybrid Enterprise Visual System** (deep navy navigation chrome, soft off-white `#F4F6FA` workspace with white cards, deep charcoal `#0B111E` Cytoscape graph canvas, no theme switcher).
+    - Built `/graph` (`GraphExplorerPage`, `CytoscapeCanvas`, `frontend/src/lib/api/graph.ts`) featuring color-coded entity nodes, solid (`observed`) vs dashed (`inferred`) edges, zoom/pan/fit/reset controls, entity/edge filters, k-hop expansion, centrality/component analytics panels, selected entity & edge inspection with cross-links to Assets/Vulnerabilities, and live Sync Graph triggers.
+- **Database Migration:** `0005_graph_infrastructure` (`graph_nodes`, `graph_edges`, `graph_sync_runs`), verified downgrade to `0004_vuln_threat_intel` and upgrade to `head`.
+- **Verification Results (2026-12-12):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **45 passed, 0 failed in 22.13s** (empty graph & NetworkX analytics unit tests, Phase 5 sync/idempotency/archival/k-hop/blast-radius/RBAC/isolation integration tests, plus all Phase 1–4 tests).
+  - Backend API container `pytest -v` (`RUN_INFRA_TESTS=1`): **44 passed, 1 skipped in 15.30s** (`test_real_scanner_binaries_execute_when_installed` skipped on API image).
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**16 passed across 7 test files**), and `npm run build`: all passed.
+  - Root infra tests (`tests/infra/test_compose_foundation.py`): **2 passed**.
