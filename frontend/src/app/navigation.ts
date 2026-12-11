@@ -145,7 +145,7 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
     icon: GitBranch,
     group: "Intelligence",
     phase: 6,
-    implemented: false,
+    implemented: true,
     summary: "Explainable multi-hop exploit chains and remediation chokepoints.",
   },
   {

@@ -5,6 +5,8 @@ import { PLATFORM_NAV_ITEMS } from "@/app/navigation";
 import { ErrorBoundary } from "@/design-system/components";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { AssetsPage } from "@/features/assets/AssetsPage";
+import { AttackPathDetailPage } from "@/features/attackPaths/AttackPathDetailPage";
+import { AttackPathsPage } from "@/features/attackPaths/AttackPathsPage";
 import { AuditLogsPage } from "@/features/audit/AuditLogsPage";
 import { AuthProvider } from "@/features/auth/AuthContext";
 import { LoginPage } from "@/features/auth/LoginPage";
@@ -51,6 +53,8 @@ function ProtectedShellRoutes() {
           <Route path="/vulnerabilities" element={<VulnerabilitiesPage />} />
           <Route path="/vulnerabilities/:vulnId" element={<VulnerabilityDetailPage />} />
           <Route path="/graph" element={<GraphExplorerPage />} />
+          <Route path="/attack-paths" element={<AttackPathsPage />} />
+          <Route path="/attack-paths/:pathId" element={<AttackPathDetailPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}
