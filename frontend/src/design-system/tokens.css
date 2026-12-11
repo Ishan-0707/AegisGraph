@@ -1,0 +1,29 @@
+/* AegisGraph Enterprise Dark-Mode-Only Design System Tokens */
+:root {
+  color-scheme: dark;
+
+  --bg-canvas: #060911;
+  --bg-surface: #0b111e;
+  --bg-elevated: #101829;
+  --bg-interactive: #162035;
+
+  --border-subtle: #1b263b;
+  --border-strong: #273654;
+
+  --text-primary: #e6edf7;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+
+  --accent-primary: #38bdf8;
+  --accent-muted: #1e3a5f;
+
+  --status-healthy: #10b981;
+  --status-degraded: #f59e0b;
+  --status-unhealthy: #ef4444;
+  --status-info: #3b82f6;
+
+  --severity-critical: #ef4444;
+  --severity-high: #f97316;
+  --severity-medium: #f59e0b;
+  --severity-low: #3b82f6;
+}

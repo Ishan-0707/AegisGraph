@@ -1,0 +1,258 @@
+import { Database, RefreshCw, Server, ShieldCheck } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import {
+  Button,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  MetricCard,
+  PageHeader,
+  StatusBadge,
+  SurfaceCard,
+  type BadgeTone,
+  type DataTableColumn,
+} from "@/design-system/components";
+import type { PlatformModuleInfo, ServiceStatus } from "@/lib/api/system";
+
+import type { SystemTelemetryState } from "../system/useSystemHealth";
+
+function toBadgeTone(status: ServiceStatus | undefined): BadgeTone {
+  if (status === "healthy") return "healthy";
+  if (status === "degraded") return "degraded";
+  if (status === "unhealthy") return "unhealthy";
+  return "neutral";
+}
+
+const MODULE_COLUMNS: DataTableColumn<PlatformModuleInfo>[] = [
+  {
+    key: "phase",
+    header: "Phase",
+    className: "w-20 font-mono text-text-primary",
+    render: (row) => `P${row.phase}`,
+  },
+  {
+    key: "name",
+    header: "Domain Module",
+    className: "font-medium text-text-primary",
+    render: (row) => row.name,
+  },
+  {
+    key: "key",
+    header: "Module Key",
+    className: "font-mono text-text-muted",
+    render: (row) => row.key,
+  },
+  {
+    key: "status",
+    header: "Readiness",
+    render: (row) =>
+      row.status === "active" ? (
+        <StatusBadge label="Active" tone="healthy" withDot />
+      ) : (
+        <StatusBadge label="Not Implemented" tone="neutral" />
+      ),
+  },
+];
+
+export function FoundationDashboardPage({
+  telemetry,
+}: {
+  telemetry: SystemTelemetryState;
+}) {
+  const { health, systemInfo, isLoading, error, refresh } = telemetry;
+
+  const latencyChartData = health
+    ? [
+        {
+          service: "PostgreSQL",
+          latencyMs: health.services.database.latency_ms ?? 0,
+        },
+        {
+          service: "Redis",
+          latencyMs: health.services.redis.latency_ms ?? 0,
+        },
+      ]
+    : [];
+
+  return (
+    <div>
+      <PageHeader
+        title="AegisGraph Foundation Preview"
+        description="Phase 1 infrastructure and enterprise dark-mode interface baseline. Displays live FastAPI, PostgreSQL (pgvector), and Redis connectivity without fabricated security metrics."
+        breadcrumbs={[{ label: "AegisGraph" }, { label: "Foundation Preview" }]}
+        badge={{ label: "Phase 1 · Foundation", tone: "info" }}
+        actions={
+          <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
+            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
+            Verify Connectivity
+          </Button>
+        }
+      />
+
+      {error ? (
+        <div className="mb-6">
+          <ErrorState
+            title="Backend Health Check Failed"
+            message={error}
+            onRetry={() => void refresh()}
+          />
+        </div>
+      ) : null}
+
+      {isLoading && !health ? (
+        <LoadingState label="Probing backend API, PostgreSQL, pgvector, and Redis..." />
+      ) : (
+        <>
+          <section
+            aria-label="Live infrastructure status"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            <MetricCard
+              label="Backend API"
+              value={health ? `v${health.version}` : "Offline"}
+              statusLabel={health ? health.status : "unreachable"}
+              statusTone={toBadgeTone(health?.status)}
+              detail={
+                systemInfo
+                  ? `Python ${systemInfo.runtime.python_version} · FastAPI ${systemInfo.runtime.fastapi_version}`
+                  : "Awaiting API response"
+              }
+              icon={<Server className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="PostgreSQL 16"
+              value={
+                health?.services.database.latency_ms !== null &&
+                health?.services.database.latency_ms !== undefined
+                  ? `${health.services.database.latency_ms} ms`
+                  : "Unavailable"
+              }
+              statusLabel={health?.services.database.status ?? "unknown"}
+              statusTone={toBadgeTone(health?.services.database.status)}
+              detail={
+                health?.services.database.error ??
+                (health?.services.database.pgvector_enabled
+                  ? "Connected via SQLAlchemy 2.x"
+                  : "pgvector check pending")
+              }
+              icon={<Database className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="pgvector Extension"
+              value={
+                health?.services.database.pgvector_enabled
+                  ? `v${health.services.database.pgvector_version ?? "enabled"}`
+                  : "Disabled"
+              }
+              statusLabel={health?.services.database.pgvector_enabled ? "ready" : "missing"}
+              statusTone={health?.services.database.pgvector_enabled ? "healthy" : "unhealthy"}
+              detail="Vector store readiness for Phase 8 RAG embeddings"
+              icon={<ShieldCheck className="h-4 w-4" />}
+            />
+            <MetricCard
+              label="Redis 7"
+              value={
+                health?.services.redis.latency_ms !== null &&
+                health?.services.redis.latency_ms !== undefined
+                  ? `${health.services.redis.latency_ms} ms`
+                  : "Unavailable"
+              }
+              statusLabel={health?.services.redis.status ?? "unknown"}
+              statusTone={toBadgeTone(health?.services.redis.status)}
+              detail={health?.services.redis.error ?? "PING probe verified"}
+              icon={<Server className="h-4 w-4" />}
+            />
+          </section>
+
+          <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-5">
+            <SurfaceCard
+              title="Live Probe Latency (ms)"
+              subtitle="Real measured response times from /api/v1/health"
+              className="lg:col-span-2"
+            >
+              {health ? (
+                <div className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={latencyChartData}
+                      margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#1b263b" vertical={false} />
+                      <XAxis
+                        dataKey="service"
+                        tick={{ fill: "#94a3b8", fontSize: 11 }}
+                        axisLine={{ stroke: "#1b263b" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        tick={{ fill: "#64748b", fontSize: 11 }}
+                        axisLine={{ stroke: "#1b263b" }}
+                        tickLine={false}
+                        unit=" ms"
+                      />
+                      <Tooltip
+                        cursor={{ fill: "#162035" }}
+                        contentStyle={{
+                          backgroundColor: "#101829",
+                          borderColor: "#273654",
+                          borderRadius: "6px",
+                          fontSize: "12px",
+                          color: "#e6edf7",
+                        }}
+                      />
+                      <Bar dataKey="latencyMs" fill="#38bdf8" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <EmptyState
+                  title="No Live Probe Telemetry"
+                  description="Connect the FastAPI backend to measure PostgreSQL and Redis probe latency."
+                />
+              )}
+            </SurfaceCard>
+
+            <SurfaceCard
+              title="Security Posture & Intelligence Workspace"
+              subtitle="Vulnerability, graph, and attack-path telemetry"
+              className="lg:col-span-3"
+            >
+              <EmptyState
+                title="Security Assessments Not Yet Enabled"
+                description="Phase 1 establishes the verified foundation only. Asset inventory (Phase 2), Semgrep/OSV/Trivy ingestion (Phase 3), threat enrichment (Phase 4), Cytoscape topology (Phase 5), and attack-path risk scoring (Phase 6) will populate this workspace in upcoming phases."
+              />
+            </SurfaceCard>
+          </section>
+
+          <section className="mt-6">
+            <SurfaceCard
+              title="Platform Module Readiness"
+              subtitle="Reported directly by GET /api/v1/system/info"
+            >
+              <DataTable
+                columns={MODULE_COLUMNS}
+                rows={systemInfo?.modules ?? []}
+                rowKey={(row) => row.key}
+                isLoading={isLoading && !systemInfo}
+                error={error}
+                onRetry={() => void refresh()}
+                emptyTitle="Module Registry Unavailable"
+                emptyDescription="Start the backend API to inspect module readiness."
+              />
+            </SurfaceCard>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
