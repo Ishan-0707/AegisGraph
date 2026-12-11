@@ -16,6 +16,8 @@ import { FoundationDashboardPage } from "@/features/dashboard/FoundationDashboar
 import { FindingDetailPage } from "@/features/findings/FindingDetailPage";
 import { FindingsPage } from "@/features/findings/FindingsPage";
 import { GraphExplorerPage } from "@/features/graph/GraphExplorerPage";
+import { DetectionDetailPage } from "@/features/mlAnalytics/DetectionDetailPage";
+import { MlAnalyticsPage } from "@/features/mlAnalytics/MlAnalyticsPage";
 import { ScansPage } from "@/features/scans/ScansPage";
 import { FutureModulePlaceholderPage } from "@/features/system/FutureModulePlaceholderPage";
 import { SystemHealthPage } from "@/features/system/SystemHealthPage";
@@ -55,6 +57,8 @@ function ProtectedShellRoutes() {
           <Route path="/graph" element={<GraphExplorerPage />} />
           <Route path="/attack-paths" element={<AttackPathsPage />} />
           <Route path="/attack-paths/:pathId" element={<AttackPathDetailPage />} />
+          <Route path="/ml-analytics" element={<MlAnalyticsPage />} />
+          <Route path="/ml-analytics/:detectionId" element={<DetectionDetailPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}

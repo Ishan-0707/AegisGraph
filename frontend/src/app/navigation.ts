@@ -155,7 +155,7 @@ export const PLATFORM_NAV_ITEMS: NavItem[] = [
     icon: Activity,
     group: "Operations",
     phase: 7,
-    implemented: false,
+    implemented: true,
     summary: "Scikit-learn and PyTorch behavioral anomaly detection and model metrics.",
   },
   {
