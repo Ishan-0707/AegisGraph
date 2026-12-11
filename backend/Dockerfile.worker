@@ -1,0 +1,53 @@
+FROM python:3.12-slim
+
+ARG OSV_SCANNER_VERSION=2.7.1
+ARG TRIVY_VERSION=0.77.0
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PYTHONPATH=/app \
+    SEMGREP_SEND_METRICS=off \
+    TRIVY_DISABLE_TELEMETRY=true
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install OSV-Scanner binary
+RUN ARCH="$(dpkg --print-architecture)" \
+    && if [ "$ARCH" = "amd64" ]; then OSV_ARCH="amd64"; \
+       elif [ "$ARCH" = "arm64" ]; then OSV_ARCH="arm64"; \
+       else echo "Unsupported architecture: $ARCH" && exit 1; fi \
+    && curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+       "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_${OSV_ARCH}" \
+       -o /usr/local/bin/osv-scanner \
+    && chmod +x /usr/local/bin/osv-scanner
+
+# Install Trivy binary
+RUN ARCH="$(dpkg --print-architecture)" \
+    && if [ "$ARCH" = "amd64" ]; then TRIVY_ARCH="64bit"; \
+       elif [ "$ARCH" = "arm64" ]; then TRIVY_ARCH="ARM64"; \
+       else echo "Unsupported architecture: $ARCH" && exit 1; fi \
+    && curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+       "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-${TRIVY_ARCH}.tar.gz" \
+       | tar -xz -C /usr/local/bin trivy \
+    && chmod +x /usr/local/bin/trivy
+
+COPY pyproject.toml ./
+RUN mkdir -p app && pip install --default-timeout=120 ".[dev]" semgrep
+
+RUN semgrep --version && osv-scanner --version && trivy --version
+
+COPY app ./app
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY tests ./tests
+
+RUN mkdir -p /var/lib/aegisgraph/ingestion /root/.cache/trivy
+
+CMD ["celery", "-A", "app.core.celery_app:celery_app", "worker", "--loglevel=info", "--concurrency=2"]

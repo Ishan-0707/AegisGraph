@@ -42,6 +42,17 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
+    # Security ingestion & scanner worker settings (Phase 3)
+    ingestion_storage_dir: str = Field(default="/var/lib/aegisgraph/ingestion")
+    max_ingestion_upload_bytes: int = Field(default=25 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024)
+    max_archive_uncompressed_bytes: int = Field(
+        default=100 * 1024 * 1024, ge=1024, le=500 * 1024 * 1024
+    )
+    max_archive_files: int = Field(default=2000, ge=1, le=10000)
+    scanner_timeout_seconds: int = Field(default=180, ge=10, le=900)
+    git_clone_timeout_seconds: int = Field(default=60, ge=5, le=300)
+    allowed_repo_hosts: list[str] = Field(default_factory=list)
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:

@@ -64,8 +64,12 @@ services:
       REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-7}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAMESITE: ${COOKIE_SAMESITE:-lax}
+      INGESTION_STORAGE_DIR: /var/lib/aegisgraph/ingestion
+      SCANNER_TIMEOUT_SECONDS: ${SCANNER_TIMEOUT_SECONDS:-180}
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
+    volumes:
+      - aegisgraph_ingestion_data:/var/lib/aegisgraph/ingestion
     healthcheck:
       test:
         [
@@ -79,6 +83,39 @@ services:
       retries: 6
       start_period: 15s
 
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    container_name: aegisgraph-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-AegisGraph}
+      APP_ENV: ${APP_ENV:-development}
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://aegisgraph:change_me_local_dev_only@postgres:5432/aegisgraph}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-aegisgraph-local-dev-only-jwt-secret-change-in-prod-32bytes}
+      INGESTION_STORAGE_DIR: /var/lib/aegisgraph/ingestion
+      SCANNER_TIMEOUT_SECONDS: ${SCANNER_TIMEOUT_SECONDS:-180}
+    volumes:
+      - aegisgraph_ingestion_data:/var/lib/aegisgraph/ingestion
+      - aegisgraph_trivy_cache:/root/.cache/trivy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.core.celery_app:celery_app inspect ping -d celery@$$HOSTNAME"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
 volumes:
   aegisgraph_postgres_data:
   aegisgraph_redis_data:
+  aegisgraph_ingestion_data:
+  aegisgraph_trivy_cache:
