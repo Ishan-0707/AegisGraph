@@ -2,7 +2,7 @@
 
 **AI-Powered Cybersecurity Intelligence and Attack Path Analysis Platform**
 
-Repository: `https://github.com/Ishan-0707/AgesisGraph`
+Repository: `https://github.com/Ishan-0707/AegisGraph`
 
 > **Current Stage:** Phase 1 — Project Foundation & Design System
 > This release establishes the modular monolith backend, PostgreSQL (`pgvector`) + Redis infrastructure, Alembic migration baseline, and enterprise dark-mode frontend shell with live backend connectivity diagnostics. Domain modules (auth, assets, scanning, enrichment, graph, attack paths, ML/DL, RAG analyst, simulations, investigations) are scheduled sequentially across Phases 2–10.
