@@ -97,6 +97,12 @@ class Settings(BaseSettings):
     rag_min_relevance: float = Field(default=0.22, ge=0.0, le=0.95)
     analyst_rate_limit_per_minute: int = Field(default=20, ge=1, le=200)
 
+    # Phase 9 Security Simulations, Evidence & Reporting
+    evidence_storage_dir: str = Field(default="/var/lib/aegisgraph/ingestion/evidence")
+    reports_storage_dir: str = Field(default="/var/lib/aegisgraph/ingestion/reports")
+    max_evidence_upload_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    simulation_max_hops: int = Field(default=6, ge=1, le=6)
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:

@@ -18,6 +18,7 @@ from app.modules.ai_analyst.models import (
 from app.modules.ai_analyst.retriever import reindex_workspace_knowledge
 from app.modules.assets.models import Asset
 from app.modules.attack_paths.models import (
+    AttackPath,
     AttackPathAnalysisRun,
     CrownJewelDesignation,
 )
@@ -26,6 +27,7 @@ from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import User
 from app.modules.auth.rbac import WorkspaceRole
 from app.modules.auth.security import hash_password
+from app.modules.evidence.models import EvidenceCustodyEvent, EvidenceRecord
 from app.modules.graph.models import GraphEdge, GraphNode
 from app.modules.graph.sync import sync_workspace_graph
 from app.modules.ingestion.models import (
@@ -35,7 +37,17 @@ from app.modules.ingestion.models import (
     ScannerExecution,
     SecurityFinding,
 )
-from app.modules.ml_detection.models import MLModelVersion, MLTrainingRun, SecurityEvent
+from app.modules.investigations.models import (
+    Investigation,
+    InvestigationActivity,
+    InvestigationLink,
+)
+from app.modules.ml_detection.models import (
+    MLModelVersion,
+    MLTrainingRun,
+    SecurityEvent,
+    ThreatDetection,
+)
 from app.modules.ml_detection.schemas import (
     RunDetectionRequest,
     SecurityEventIn,
@@ -46,7 +58,12 @@ from app.modules.ml_detection.service import (
     execute_training_run,
     ingest_telemetry_events,
 )
+from app.modules.reports.models import GeneratedReport
+from app.modules.reports.service import execute_report_generation
+from app.modules.simulations.models import SimulationRun
+from app.modules.simulations.service import execute_simulation_run
 from app.modules.vuln_intel.dedup import upsert_canonical_from_security_finding
+from app.modules.vuln_intel.models import VulnerabilityFinding
 from app.modules.workspaces.models import Workspace, WorkspaceMembership
 
 logger = logging.getLogger("aegisgraph.auth.demo_seed")
@@ -466,6 +483,8 @@ def seed_demo_environment(db: Session, *, settings: Settings) -> tuple[User, Wor
                         metadata_json={"demo_seeded": True},
                     )
                 )
+            else:
+                existing_edge.is_active = True
         db.flush()
 
     existing_cj = db.scalar(
@@ -603,6 +622,22 @@ def seed_demo_environment(db: Session, *, settings: Settings) -> tuple[User, Wor
             ),
         )
         sync_workspace_graph(db, workspace_id=workspace.id, triggered_by=user.id)
+        if gw_node and auth_node and db_node:
+            for src_n, tgt_n, rel in (
+                (gw_node, auth_node, "CONNECTS_TO"),
+                (auth_node, db_node, "ACCESSES"),
+            ):
+                topo_edge = db.scalar(
+                    select(GraphEdge).where(
+                        GraphEdge.workspace_id == workspace.id,
+                        GraphEdge.source_node_id == src_n.id,
+                        GraphEdge.target_node_id == tgt_n.id,
+                        GraphEdge.relationship_type == rel,
+                    )
+                )
+                if topo_edge is not None:
+                    topo_edge.is_active = True
+            db.flush()
 
     # Seed Phase 8 correlations and pgvector knowledge index idempotently
     existing_correls = int(
@@ -634,6 +669,199 @@ def seed_demo_environment(db: Session, *, settings: Settings) -> tuple[User, Wor
     )
     if existing_chunks == 0:
         reindex_workspace_knowledge(db, workspace_id=workspace.id)
+
+    # Seed Phase 9 simulation, investigation, evidence, and workspace posture report idempotently
+    seeded_sim = db.scalar(
+        select(SimulationRun)
+        .where(SimulationRun.workspace_id == workspace.id)
+        .order_by(SimulationRun.created_at.desc())
+    )
+    if seeded_sim is None:
+        seeded_sim = SimulationRun(
+            workspace_id=workspace.id,
+            created_by=user.id,
+            name="Counterfactual: Isolate Lateral Pivot Asset (demo-auth-service)",
+            description=(
+                "Demo simulation evaluating attack-path elimination when isolating "
+                "demo-auth-service along ingress-to-ledger routes."
+            ),
+            scenario_type="isolate_asset",
+            proposed_changes_json={
+                "isolate_asset_ids": [str(auth_svc.id)],
+                "max_hops": 5,
+                "include_inferred": True,
+            },
+            status="queued",
+        )
+        db.add(seeded_sim)
+        db.flush()
+        execute_simulation_run(db, run=seeded_sim)
+
+    existing_invs = int(
+        db.scalar(
+            select(func.count(Investigation.id)).where(Investigation.workspace_id == workspace.id)
+        )
+        or 0
+    )
+    if existing_invs == 0:
+        inv = Investigation(
+            workspace_id=workspace.id,
+            owner_user_id=user.id,
+            assigned_to_user_id=user.id,
+            title="INC-DEMO-01: Log4Shell Exposure & Synthetic Auth Anomaly Correlation",
+            description=(
+                "Seeded demonstration investigation unifying KEV vulnerability CVE-2021-44228, "
+                "crown-jewel attack paths, synthetic ML anomalies, and remediation simulation."
+            ),
+            severity="critical",
+            priority="p1",
+            status="in_progress",
+            remediation_decision="Upgrade log4j-core >= 2.17.1 and restrict lateral DB egress.",
+        )
+        db.add(inv)
+        db.flush()
+
+        db.add(
+            InvestigationActivity(
+                workspace_id=workspace.id,
+                investigation_id=inv.id,
+                actor_user_id=user.id,
+                actor_email=user.email,
+                activity_type="created",
+                summary=(
+                    "Seeded demonstration investigation opened from correlated KEV & ML signals."
+                ),
+                details_json={"demo_seeded": True},
+            )
+        )
+
+        # Link vulnerability, top attack path, detection, simulation, and evidence
+        vuln_row = db.scalar(
+            select(VulnerabilityFinding).where(
+                VulnerabilityFinding.workspace_id == workspace.id,
+                VulnerabilityFinding.primary_cve_id == "CVE-2021-44228",
+            )
+        )
+        if vuln_row:
+            db.add(
+                InvestigationLink(
+                    workspace_id=workspace.id,
+                    investigation_id=inv.id,
+                    entity_type="vulnerability",
+                    entity_id=str(vuln_row.id),
+                    display_label=f"CVE-2021-44228: {vuln_row.title[:140]}",
+                    provenance_summary="Canonical KEV vulnerability from Trivy/OSV seed scan.",
+                    metadata_json={"route": f"/vulnerabilities/{vuln_row.id}", "demo_seeded": True},
+                    added_by=user.id,
+                )
+            )
+        top_path = db.scalar(
+            select(AttackPath)
+            .where(AttackPath.workspace_id == workspace.id)
+            .order_by(AttackPath.overall_risk_score.desc())
+        )
+        if top_path:
+            db.add(
+                InvestigationLink(
+                    workspace_id=workspace.id,
+                    investigation_id=inv.id,
+                    entity_type="attack_path",
+                    entity_id=str(top_path.id),
+                    display_label=top_path.title[:200],
+                    provenance_summary=(
+                        f"Attack path risk {top_path.overall_risk_score} "
+                        f"({top_path.risk_level})."
+                    ),
+                    metadata_json={"route": f"/attack-paths/{top_path.id}", "demo_seeded": True},
+                    added_by=user.id,
+                )
+            )
+        top_det = db.scalar(
+            select(ThreatDetection)
+            .where(ThreatDetection.workspace_id == workspace.id)
+            .order_by(ThreatDetection.aegis_risk_score.desc())
+        )
+        if top_det:
+            db.add(
+                InvestigationLink(
+                    workspace_id=workspace.id,
+                    investigation_id=inv.id,
+                    entity_type="detection",
+                    entity_id=str(top_det.id),
+                    display_label=top_det.title[:200],
+                    provenance_summary="Synthetic ML behavioral anomaly detection.",
+                    metadata_json={"route": f"/ml-analytics/{top_det.id}", "demo_seeded": True},
+                    added_by=user.id,
+                )
+            )
+        db.add(
+            InvestigationLink(
+                workspace_id=workspace.id,
+                investigation_id=inv.id,
+                entity_type="simulation",
+                entity_id=str(seeded_sim.id),
+                display_label=seeded_sim.name[:200],
+                provenance_summary="Simulated counterfactual CVE remediation comparison.",
+                metadata_json={"route": "/simulations", "is_simulated": True, "demo_seeded": True},
+                added_by=user.id,
+            )
+        )
+
+        ev_digest = hashlib.sha256(
+            f"demo-evidence:{workspace.id}:CVE-2021-44228".encode()
+        ).hexdigest()
+        ev = EvidenceRecord(
+            workspace_id=workspace.id,
+            investigation_id=inv.id,
+            uploaded_by=user.id,
+            uploaded_by_email=user.email,
+            title="Demo Seed Reference: Edge Gateway SBOM & KEV Attestation",
+            description=(
+                "Reference evidence linking seeded KEV observation without duplicating records."
+            ),
+            evidence_type="entity_reference",
+            classification="verified_observation",
+            source_ref_type="asset",
+            source_ref_id=str(gw.id),
+            sha256_hash=ev_digest,
+            integrity_status="verified",
+            metadata_json={"demo_seeded": True, "cve": "CVE-2021-44228"},
+        )
+        db.add(ev)
+        db.flush()
+        db.add(
+            EvidenceCustodyEvent(
+                workspace_id=workspace.id,
+                evidence_id=ev.id,
+                actor_user_id=user.id,
+                actor_email=user.email,
+                action="collected",
+                sha256_observed=ev_digest,
+                notes="Seeded demonstration evidence item recorded during demo bootstrap.",
+            )
+        )
+
+    existing_reports = int(
+        db.scalar(
+            select(func.count(GeneratedReport.id)).where(
+                GeneratedReport.workspace_id == workspace.id
+            )
+        )
+        or 0
+    )
+    if existing_reports == 0:
+        rep = GeneratedReport(
+            workspace_id=workspace.id,
+            created_by=user.id,
+            report_type="workspace_posture",
+            title="Demo Workspace Executive Security Posture Report",
+            report_format="pdf",
+            scope_summary="Seeded demonstration workspace full scope",
+            status="queued",
+        )
+        db.add(rep)
+        db.flush()
+        execute_report_generation(db, report=rep, settings=settings)
 
     record_audit_event(
         db,

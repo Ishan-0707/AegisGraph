@@ -13,9 +13,13 @@ from app.modules.assets import models as asset_models  # noqa: F401
 from app.modules.attack_paths import models as attack_path_models  # noqa: F401
 from app.modules.audit import models as audit_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.evidence import models as evidence_models  # noqa: F401
 from app.modules.graph import models as graph_models  # noqa: F401
 from app.modules.ingestion import models as ingestion_models  # noqa: F401
+from app.modules.investigations import models as investigations_models  # noqa: F401
 from app.modules.ml_detection import models as ml_detection_models  # noqa: F401
+from app.modules.reports import models as reports_models  # noqa: F401
+from app.modules.simulations import models as simulations_models  # noqa: F401
 from app.modules.system import models as system_models  # noqa: F401
 from app.modules.vuln_intel import models as vuln_intel_models  # noqa: F401
 from app.modules.workspaces import models as workspace_models  # noqa: F401

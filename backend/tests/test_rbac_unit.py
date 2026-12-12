@@ -35,6 +35,14 @@ def test_rbac_permission_matrix() -> None:
     assert has_permission(WorkspaceRole.ANALYST, Permission.INTEL_CORRELATE_MANAGE) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.ANALYST_READ) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.ANALYST_ASK) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.SIMULATION_READ) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.SIMULATION_RUN) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.INVESTIGATION_READ) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.INVESTIGATION_MANAGE) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.EVIDENCE_READ) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.EVIDENCE_MANAGE) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.REPORT_READ) is True
+    assert has_permission(WorkspaceRole.ANALYST, Permission.REPORT_GENERATE) is True
     assert has_permission(WorkspaceRole.ANALYST, Permission.MEMBER_MANAGE) is False
     assert has_permission(WorkspaceRole.ANALYST, Permission.AUDIT_READ) is False
 
@@ -48,6 +56,14 @@ def test_rbac_permission_matrix() -> None:
     assert has_permission(WorkspaceRole.VIEWER, Permission.ML_READ) is True
     assert has_permission(WorkspaceRole.VIEWER, Permission.INTEL_CORRELATE_READ) is True
     assert has_permission(WorkspaceRole.VIEWER, Permission.ANALYST_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.SIMULATION_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.INVESTIGATION_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.EVIDENCE_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.REPORT_READ) is True
+    assert has_permission(WorkspaceRole.VIEWER, Permission.SIMULATION_RUN) is False
+    assert has_permission(WorkspaceRole.VIEWER, Permission.INVESTIGATION_MANAGE) is False
+    assert has_permission(WorkspaceRole.VIEWER, Permission.EVIDENCE_MANAGE) is False
+    assert has_permission(WorkspaceRole.VIEWER, Permission.REPORT_GENERATE) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.INTEL_CORRELATE_MANAGE) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.ANALYST_ASK) is False
     assert has_permission(WorkspaceRole.VIEWER, Permission.TELEMETRY_INGEST) is False

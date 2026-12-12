@@ -52,6 +52,15 @@ class Permission(StrEnum):
     ANALYST_READ = "analyst:read"
     ANALYST_ASK = "analyst:ask"
 
+    SIMULATION_READ = "simulation:read"
+    SIMULATION_RUN = "simulation:run"
+    INVESTIGATION_READ = "investigation:read"
+    INVESTIGATION_MANAGE = "investigation:manage"
+    EVIDENCE_READ = "evidence:read"
+    EVIDENCE_MANAGE = "evidence:manage"
+    REPORT_READ = "report:read"
+    REPORT_GENERATE = "report:generate"
+
     AUDIT_READ = "audit:read"
 
 
@@ -86,6 +95,14 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.INTEL_CORRELATE_MANAGE,
             Permission.ANALYST_READ,
             Permission.ANALYST_ASK,
+            Permission.SIMULATION_READ,
+            Permission.SIMULATION_RUN,
+            Permission.INVESTIGATION_READ,
+            Permission.INVESTIGATION_MANAGE,
+            Permission.EVIDENCE_READ,
+            Permission.EVIDENCE_MANAGE,
+            Permission.REPORT_READ,
+            Permission.REPORT_GENERATE,
             Permission.AUDIT_READ,
         }
     ),
@@ -116,6 +133,14 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.INTEL_CORRELATE_MANAGE,
             Permission.ANALYST_READ,
             Permission.ANALYST_ASK,
+            Permission.SIMULATION_READ,
+            Permission.SIMULATION_RUN,
+            Permission.INVESTIGATION_READ,
+            Permission.INVESTIGATION_MANAGE,
+            Permission.EVIDENCE_READ,
+            Permission.EVIDENCE_MANAGE,
+            Permission.REPORT_READ,
+            Permission.REPORT_GENERATE,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -132,6 +157,10 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.ML_READ,
             Permission.INTEL_CORRELATE_READ,
             Permission.ANALYST_READ,
+            Permission.SIMULATION_READ,
+            Permission.INVESTIGATION_READ,
+            Permission.EVIDENCE_READ,
+            Permission.REPORT_READ,
         }
     ),
 }

@@ -1,0 +1,437 @@
+"""Service layer for Evidence Management, integrity verification, and chain-of-custody."""
+
+import hashlib
+import json
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.core.exceptions import AppError
+from app.modules.audit.service import record_audit_event
+from app.modules.auth.models import User
+from app.modules.evidence.models import EvidenceCustodyEvent, EvidenceRecord
+from app.modules.evidence.schemas import (
+    CreateReferenceEvidenceRequest,
+    EvidenceCustodyEventOut,
+    EvidenceDetailOut,
+    EvidenceListResponse,
+    EvidenceRecordOut,
+    EvidenceVerifyResponse,
+)
+from app.modules.evidence.storage import (
+    EVIDENCE_INTEGRITY_DISCLAIMER,
+    compute_file_sha256,
+    persist_evidence_bytes,
+    resolve_evidence_path,
+    validate_evidence_file,
+)
+
+
+def _record_custody(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    evidence_id: uuid.UUID,
+    actor: User | None,
+    action: str,
+    sha256_observed: str | None = None,
+    notes: str | None = None,
+    ip_address: str | None = None,
+) -> EvidenceCustodyEvent:
+    ev = EvidenceCustodyEvent(
+        workspace_id=workspace_id,
+        evidence_id=evidence_id,
+        actor_user_id=actor.id if actor else None,
+        actor_email=actor.email if actor else None,
+        action=action,
+        sha256_observed=sha256_observed,
+        notes=notes,
+        ip_address=ip_address,
+    )
+    db.add(ev)
+    db.flush()
+    return ev
+
+
+def upload_evidence_file_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    actor: User,
+    title: str,
+    description: str | None,
+    evidence_type: str,
+    classification: str,
+    investigation_id: uuid.UUID | None,
+    filename: str | None,
+    content_type: str | None,
+    raw_bytes: bytes,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> EvidenceRecordOut:
+    """Validate, hash, safely store, and record a file-backed evidence artifact."""
+    safe_name, sha256_hex, size_bytes = validate_evidence_file(
+        filename=filename, raw_bytes=raw_bytes, settings=settings
+    )
+    evidence_id = uuid.uuid4()
+    rel_path = persist_evidence_bytes(
+        base_dir=settings.evidence_storage_dir,
+        workspace_id=workspace_id,
+        evidence_id=evidence_id,
+        safe_filename=safe_name,
+        raw_bytes=raw_bytes,
+    )
+
+    record = EvidenceRecord(
+        id=evidence_id,
+        workspace_id=workspace_id,
+        investigation_id=investigation_id,
+        uploaded_by=actor.id,
+        uploaded_by_email=actor.email,
+        title=title.strip()[:240],
+        description=description.strip() if description else None,
+        evidence_type=evidence_type,
+        classification=classification,
+        source_ref_type="file_upload",
+        source_ref_id=str(evidence_id),
+        original_filename=safe_name,
+        content_type=(content_type or "application/octet-stream")[:120],
+        size_bytes=size_bytes,
+        sha256_hash=sha256_hex,
+        storage_rel_path=rel_path,
+        integrity_status="verified",
+        metadata_json={"original_filename": safe_name, "sha256": sha256_hex},
+    )
+    db.add(record)
+    db.flush()
+
+    _record_custody(
+        db,
+        workspace_id=workspace_id,
+        evidence_id=record.id,
+        actor=actor,
+        action="collected",
+        sha256_observed=sha256_hex,
+        notes=f"Uploaded file '{safe_name}' ({size_bytes} bytes).",
+        ip_address=ip_address,
+    )
+    if investigation_id:
+        _record_custody(
+            db,
+            workspace_id=workspace_id,
+            evidence_id=record.id,
+            actor=actor,
+            action="linked_to_investigation",
+            sha256_observed=sha256_hex,
+            notes=f"Attached to investigation {investigation_id}.",
+            ip_address=ip_address,
+        )
+
+    record_audit_event(
+        db,
+        action="evidence.uploaded",
+        resource_type="evidence_record",
+        resource_id=str(record.id),
+        outcome="success",
+        workspace_id=workspace_id,
+        actor_user_id=actor.id,
+        actor_email=actor.email,
+        ip_address=ip_address,
+        metadata={"filename": safe_name, "sha256": sha256_hex, "size_bytes": size_bytes},
+        commit=True,
+    )
+    db.refresh(record)
+    return EvidenceRecordOut.model_validate(record)
+
+
+def create_reference_evidence_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    actor: User,
+    payload: CreateReferenceEvidenceRequest,
+    ip_address: str | None = None,
+) -> EvidenceRecordOut:
+    """Create a canonical-entity-backed evidence record without duplicating source entities."""
+    digest_material = json.dumps(
+        {
+            "workspace_id": str(workspace_id),
+            "source_ref_type": payload.source_ref_type,
+            "source_ref_id": payload.source_ref_id,
+            "title": payload.title.strip(),
+            "metadata": payload.metadata,
+        },
+        sort_keys=True,
+        default=str,
+    )
+    sha256_hex = hashlib.sha256(digest_material.encode("utf-8")).hexdigest()
+
+    record = EvidenceRecord(
+        workspace_id=workspace_id,
+        investigation_id=payload.investigation_id,
+        uploaded_by=actor.id,
+        uploaded_by_email=actor.email,
+        title=payload.title.strip(),
+        description=payload.description.strip() if payload.description else None,
+        evidence_type=payload.evidence_type,
+        classification=payload.classification,
+        source_ref_type=payload.source_ref_type,
+        source_ref_id=payload.source_ref_id,
+        sha256_hash=sha256_hex,
+        integrity_status="verified",
+        metadata_json={**payload.metadata, "canonical_digest_material": True},
+    )
+    db.add(record)
+    db.flush()
+
+    _record_custody(
+        db,
+        workspace_id=workspace_id,
+        evidence_id=record.id,
+        actor=actor,
+        action="collected",
+        sha256_observed=sha256_hex,
+        notes=f"Recorded reference evidence for {payload.source_ref_type}:{payload.source_ref_id}.",
+        ip_address=ip_address,
+    )
+
+    record_audit_event(
+        db,
+        action="evidence.reference.created",
+        resource_type="evidence_record",
+        resource_id=str(record.id),
+        outcome="success",
+        workspace_id=workspace_id,
+        actor_user_id=actor.id,
+        actor_email=actor.email,
+        ip_address=ip_address,
+        metadata={
+            "source_ref_type": payload.source_ref_type,
+            "source_ref_id": payload.source_ref_id,
+        },
+        commit=True,
+    )
+    db.refresh(record)
+    return EvidenceRecordOut.model_validate(record)
+
+
+def list_evidence_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    investigation_id: uuid.UUID | None = None,
+    evidence_type: str | None = None,
+    limit: int = 30,
+    offset: int = 0,
+) -> EvidenceListResponse:
+    filters: list[Any] = [EvidenceRecord.workspace_id == workspace_id]
+    if investigation_id:
+        filters.append(EvidenceRecord.investigation_id == investigation_id)
+    if evidence_type:
+        filters.append(EvidenceRecord.evidence_type == evidence_type)
+    total = int(db.scalar(select(func.count(EvidenceRecord.id)).where(*filters)) or 0)
+    rows = list(
+        db.scalars(
+            select(EvidenceRecord)
+            .where(*filters)
+            .order_by(EvidenceRecord.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        ).all()
+    )
+    return EvidenceListResponse(
+        items=[EvidenceRecordOut.model_validate(r) for r in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def get_evidence_detail_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    evidence_id: uuid.UUID,
+) -> EvidenceDetailOut:
+    record = db.scalar(
+        select(EvidenceRecord).where(
+            EvidenceRecord.workspace_id == workspace_id,
+            EvidenceRecord.id == evidence_id,
+        )
+    )
+    if record is None:
+        raise AppError(
+            "Evidence record not found in workspace.", code="evidence_not_found", status_code=404
+        )
+    events = list(
+        db.scalars(
+            select(EvidenceCustodyEvent)
+            .where(
+                EvidenceCustodyEvent.workspace_id == workspace_id,
+                EvidenceCustodyEvent.evidence_id == evidence_id,
+            )
+            .order_by(EvidenceCustodyEvent.created_at.desc())
+        ).all()
+    )
+    base = EvidenceRecordOut.model_validate(record).model_dump()
+    base["custody_events"] = [EvidenceCustodyEventOut.model_validate(e) for e in events]
+    base["integrity_disclaimer"] = EVIDENCE_INTEGRITY_DISCLAIMER
+    return EvidenceDetailOut.model_validate(base)
+
+
+def verify_evidence_integrity_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    evidence_id: uuid.UUID,
+    actor: User,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> EvidenceVerifyResponse:
+    record = db.scalar(
+        select(EvidenceRecord).where(
+            EvidenceRecord.workspace_id == workspace_id,
+            EvidenceRecord.id == evidence_id,
+        )
+    )
+    if record is None:
+        raise AppError(
+            "Evidence record not found in workspace.", code="evidence_not_found", status_code=404
+        )
+
+    computed: str | None = None
+    matched = False
+    if record.storage_rel_path:
+        file_path = resolve_evidence_path(
+            base_dir=settings.evidence_storage_dir,
+            storage_rel_path=record.storage_rel_path,
+        )
+        if not file_path.exists():
+            record.integrity_status = "missing_file"
+            matched = False
+        else:
+            computed = compute_file_sha256(file_path)
+            matched = bool(record.sha256_hash and computed == record.sha256_hash)
+            record.integrity_status = "verified" if matched else "mismatch"
+    else:
+        # Reference-only evidence
+        computed = record.sha256_hash
+        matched = bool(record.sha256_hash)
+        record.integrity_status = "verified" if matched else "recorded"
+
+    _record_custody(
+        db,
+        workspace_id=workspace_id,
+        evidence_id=record.id,
+        actor=actor,
+        action="integrity_verified" if matched else "integrity_mismatch",
+        sha256_observed=computed,
+        notes=f"Integrity status resolved as '{record.integrity_status}'.",
+        ip_address=ip_address,
+    )
+    record_audit_event(
+        db,
+        action="evidence.integrity.checked",
+        resource_type="evidence_record",
+        resource_id=str(record.id),
+        outcome="success" if matched else "failure",
+        workspace_id=workspace_id,
+        actor_user_id=actor.id,
+        actor_email=actor.email,
+        ip_address=ip_address,
+        metadata={"matched": matched, "integrity_status": record.integrity_status},
+        commit=True,
+    )
+    return EvidenceVerifyResponse(
+        evidence_id=record.id,
+        integrity_status=record.integrity_status,
+        recorded_sha256=record.sha256_hash,
+        computed_sha256=computed,
+        matched=matched,
+        verified_at=datetime.now(UTC),
+        disclaimer=EVIDENCE_INTEGRITY_DISCLAIMER,
+    )
+
+
+def prepare_evidence_download_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    evidence_id: uuid.UUID,
+    actor: User,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> tuple[bytes, str, str]:
+    """Authorize, log custody download event, and return safe file bytes or JSON bundle."""
+    record = db.scalar(
+        select(EvidenceRecord).where(
+            EvidenceRecord.workspace_id == workspace_id,
+            EvidenceRecord.id == evidence_id,
+        )
+    )
+    if record is None:
+        raise AppError(
+            "Evidence record not found in workspace.", code="evidence_not_found", status_code=404
+        )
+
+    if record.storage_rel_path:
+        path = resolve_evidence_path(
+            base_dir=settings.evidence_storage_dir,
+            storage_rel_path=record.storage_rel_path,
+        )
+        if not path.exists():
+            raise AppError(
+                "Stored evidence artifact is unavailable on disk.",
+                code="evidence_file_missing",
+                status_code=404,
+            )
+        payload_bytes = path.read_bytes()
+        filename = record.original_filename or f"evidence_{record.id}.bin"
+        content_type = record.content_type or "application/octet-stream"
+    else:
+        bundle = {
+            "evidence_id": str(record.id),
+            "workspace_id": str(record.workspace_id),
+            "title": record.title,
+            "evidence_type": record.evidence_type,
+            "classification": record.classification,
+            "source_ref_type": record.source_ref_type,
+            "source_ref_id": record.source_ref_id,
+            "sha256_hash": record.sha256_hash,
+            "metadata": record.metadata_json,
+            "collected_at": record.collected_at.isoformat() if record.collected_at else None,
+            "disclaimer": EVIDENCE_INTEGRITY_DISCLAIMER,
+        }
+        payload_bytes = json.dumps(bundle, indent=2).encode("utf-8")
+        filename = f"evidence_{record.id}.json"
+        content_type = "application/json"
+
+    sha = hashlib.sha256(payload_bytes).hexdigest()
+    _record_custody(
+        db,
+        workspace_id=workspace_id,
+        evidence_id=record.id,
+        actor=actor,
+        action="downloaded",
+        sha256_observed=sha,
+        notes=f"Exported evidence payload ({filename}).",
+        ip_address=ip_address,
+    )
+    record_audit_event(
+        db,
+        action="evidence.downloaded",
+        resource_type="evidence_record",
+        resource_id=str(record.id),
+        outcome="success",
+        workspace_id=workspace_id,
+        actor_user_id=actor.id,
+        actor_email=actor.email,
+        ip_address=ip_address,
+        metadata={"filename": filename, "sha256": sha},
+        commit=True,
+    )
+    return payload_bytes, filename, content_type

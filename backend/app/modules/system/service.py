@@ -74,7 +74,7 @@ PLATFORM_MODULES: tuple[PlatformModuleInfo, ...] = (
         phase=9,
         key="investigations",
         name="Security Simulation, Investigations & Reporting",
-        status="not_implemented",
+        status="active",
     ),
     PlatformModuleInfo(
         phase=10,
@@ -130,8 +130,8 @@ def get_system_info(settings: Settings, engine: Engine) -> SystemInfoResponse:
         version=settings.app_version,
         environment=settings.app_env,
         api_version="v1",
-        current_phase=8,
-        phase_name="Threat Intelligence Correlation & AI Security Analyst",
+        current_phase=9,
+        phase_name="Security Simulation, Investigations & Reporting",
         timestamp=health.timestamp,
         runtime=RuntimeInfo(
             python_version=platform.python_version(),
