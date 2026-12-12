@@ -8,6 +8,7 @@ from sqlalchemy import engine_from_config, pool
 
 from app.core.config import get_settings
 from app.core.database import Base
+from app.modules.ai_analyst import models as ai_analyst_models  # noqa: F401
 from app.modules.assets import models as asset_models  # noqa: F401
 from app.modules.attack_paths import models as attack_path_models  # noqa: F401
 from app.modules.audit import models as audit_models  # noqa: F401
