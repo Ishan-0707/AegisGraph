@@ -206,8 +206,8 @@ describe("AegisGraph App Foundation & Auth Guard", () => {
       expect(screen.getByText("Backend Connected")).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole("link", { name: /ai security analyst/i }));
-    expect(screen.getByText("AI Security Analyst Is Not Yet Implemented")).toBeInTheDocument();
-    expect(screen.getByText("Scheduled · Phase 8")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: /what-if simulator/i }));
+    expect(screen.getByText("What-If Simulator Is Not Yet Implemented")).toBeInTheDocument();
+    expect(screen.getByText("Scheduled · Phase 9")).toBeInTheDocument();
   });
 });
