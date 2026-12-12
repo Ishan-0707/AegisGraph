@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/app/layout/AppShell";
 import { PLATFORM_NAV_ITEMS } from "@/app/navigation";
 import { ErrorBoundary } from "@/design-system/components";
+import { AiAnalystPage } from "@/features/analyst/AiAnalystPage";
 import { AssetDetailPage } from "@/features/assets/AssetDetailPage";
 import { AssetsPage } from "@/features/assets/AssetsPage";
 import { AttackPathDetailPage } from "@/features/attackPaths/AttackPathDetailPage";
@@ -16,6 +17,7 @@ import { FoundationDashboardPage } from "@/features/dashboard/FoundationDashboar
 import { FindingDetailPage } from "@/features/findings/FindingDetailPage";
 import { FindingsPage } from "@/features/findings/FindingsPage";
 import { GraphExplorerPage } from "@/features/graph/GraphExplorerPage";
+import { ThreatIntelligencePage } from "@/features/intelligence/ThreatIntelligencePage";
 import { DetectionDetailPage } from "@/features/mlAnalytics/DetectionDetailPage";
 import { MlAnalyticsPage } from "@/features/mlAnalytics/MlAnalyticsPage";
 import { ScansPage } from "@/features/scans/ScansPage";
@@ -59,6 +61,8 @@ function ProtectedShellRoutes() {
           <Route path="/attack-paths/:pathId" element={<AttackPathDetailPage />} />
           <Route path="/ml-analytics" element={<MlAnalyticsPage />} />
           <Route path="/ml-analytics/:detectionId" element={<DetectionDetailPage />} />
+          <Route path="/intelligence" element={<ThreatIntelligencePage />} />
+          <Route path="/analyst" element={<AiAnalystPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}

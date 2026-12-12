@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   Boxes,
   Database,
   GitBranch,
@@ -103,7 +104,7 @@ export function FoundationDashboardPage({
         title="AegisGraph Control Overview"
         description="Live infrastructure health, active workspace inventory status, and Phase 1–10 module readiness."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "Overview" }]}
-        badge={{ label: "Phase 7 · ML/DL Threat Engine", tone: "info" }}
+        badge={{ label: "Phase 8 · Correlation & AI Analyst", tone: "info" }}
         actions={
           <Button variant="primary" size="sm" onClick={() => void refresh()} disabled={isLoading}>
             <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
@@ -241,7 +242,7 @@ export function FoundationDashboardPage({
 
             <SurfaceCard
               title="Security Intelligence & Operations Hub"
-              subtitle="Jump into active Phase 2–7 analytical capabilities (AI Security Analyst & Simulator scheduled for Phases 8–9)"
+              subtitle="Jump into active Phase 2–8 analytical capabilities (Simulator & Case Reports scheduled for Phase 9)"
               className="lg:col-span-3"
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -303,6 +304,21 @@ export function FoundationDashboardPage({
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
                     Scikit-learn & PyTorch CPU anomaly detection and behavioral baselines.
+                  </p>
+                </Link>
+                <Link
+                  to="/analyst"
+                  className="group rounded-xl border border-accent-primary/25 bg-accent-primary/5 p-3.5 transition-all hover:border-accent-primary hover:bg-accent-primary/10"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+                      <Bot className="h-4 w-4 text-accent-primary" />
+                      AI Security Analyst & Intel
+                    </span>
+                    <StatusBadge label="Phase 8" tone="info" />
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
+                    Grounded pgvector RAG investigation, citation audit & cross-signal correlation.
                   </p>
                 </Link>
                 <Link
