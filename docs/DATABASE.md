@@ -34,8 +34,11 @@
 - **Phase 8 (`0008_intel_correl_ai_analyst`):**
   - Global ATT&CK STIX reference catalog: `intel_threat_contexts` (unique `(technique_id, stix_object_type, external_id)` for `intrusion_set` / `campaign` context).
   - Workspace-scoped correlation & RAG tables: `correlation_sync_runs` (feed freshness, provider statuses, stale warnings), `threat_correlations` (unique `(workspace_id, correlation_fingerprint)`, `evidence_classification` `verified_intelligence|inferred_association|contextual_intelligence`, confidence, lifecycle status, linked asset/vuln/detection/attack-path), `knowledge_embeddings` (`Vector(384)` for `all-MiniLM-L6-v2` with HNSW cosine index `ix_knowledge_embeddings_vec`, unique `(workspace_id, doc_fingerprint)`, `citation_id`, `is_verified_fact`), `analyst_sessions`, and `analyst_messages` (`response_mode`, citations, grounding summary, recommendations, token usage).
+- **Phase 9 (`0009_sim_investigations_reports`):**
+  - Non-destructive simulation & reporting tables: `simulation_runs` (`scenario_type`, `proposed_changes_json`, `status`, `baseline_snapshot_json`, `simulated_result_json`, `delta_summary_json`, `assumptions_json`, `limitations_json`, `duration_ms`), `generated_reports` (`report_type`, `report_format`, `scope_summary`, `period_start`, `period_end`, `status`, `content_json`, `file_rel_path`, `sha256_hash`, `methodology_note`, `limitations_json`).
+  - Investigation & evidence tables: `investigations` (`status` `open|in_progress|contained|resolved|closed`, `severity`, `priority`, `owner_user_id`, `assigned_to_user_id`, `conclusion`, `remediation_decision`), `investigation_links` (unique `(investigation_id, entity_type, entity_id)` preserving provenance without duplicating source records), `investigation_activities` (immutable timeline & AI summaries), `evidence_records` (`evidence_type`, `classification`, `source_ref_type`, `source_ref_id`, `sha256_hash`, `storage_rel_path`, `integrity_status`), and `evidence_custody_events` (immutable chain-of-custody & access history).
 
-Future-phase domain tables (what-if simulations, investigation cases, reports) remain deferred to Phase 9.
+All Phases 1–9 schema migrations are applied; Phase 10 focuses on integration testing, hardening, and production readiness.
 
 ## Persistent Volumes
 

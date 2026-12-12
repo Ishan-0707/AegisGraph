@@ -246,3 +246,31 @@ This log records phase completions, architectural decisions, database migrations
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**23 passed across 11 test files**), and `npm run build`: all passed.
   - Root infra validation (`docker compose config --quiet`, `tests/infra/test_compose_foundation.py`): **2 passed**.
   - Live HTTP verification on seeded demo workspace: `current_phase=8`, `13` correlations (`2` verified, `11` inferred, `2` KEV attack-path links), `33` pgvector chunks indexed with `sentence-transformers/all-MiniLM-L6-v2`, live grounded `/analyst/sessions/{id}/ask` returning `extractive_fallback` with `8` retrieved citations and `grounding_passed=True`, and `http://localhost:5173/` HTTP `200`.
+
+---
+
+## Phase 9: Security Simulation, Investigations & Reporting (Completed — 2026-12-13)
+
+- **Scope Delivered:**
+  - **Security Posture Simulation Engine (`app/modules/simulations/`):**
+    - Implemented non-destructive counterfactual simulation (`engine.py`) detaching live workspace `GraphNode`, `GraphEdge`, `VulnerabilityFinding`, `Asset`, `EntryPointClassification`, and `CrownJewelDesignation` rows into plain in-memory `_Sim*` dataclasses before deep-copying and running bounded path discovery + scoring deltas across `remediate_vulnerabilities`, `isolate_asset`, `restrict_network_connection`, `remove_permission_edge`, `apply_security_control`, `reduce_asset_exposure`, and `composite` scenarios (`paths_eliminated`, `paths_reduced_risk`, `newly_exposed_paths`, chokepoints resolved, assumptions, limitations) **without modifying production tables**.
+    - Added Celery task `aegisgraph.run_security_simulation`, scenario re-runs, and `/api/v1/workspaces/{workspace_id}/simulations/*` endpoints enforced by `SIMULATION_READ` and `SIMULATION_RUN`.
+  - **Investigation Case Management (`app/modules/investigations/`):**
+    - Implemented workspace-scoped `investigations`, `investigation_links` (unique per `(investigation_id, entity_type, entity_id)` linking canonical assets, vulnerabilities, attack paths, detections, correlations, AI analyst sessions, simulations, and evidence without entity duplication and validating workspace ownership), and immutable `investigation_activities` timelines alongside `AuditLog` entries.
+    - Added status lifecycle (`open`, `in_progress`, `contained`, `resolved`, `closed`), assignee membership validation, analyst notes, and grounded AI Analyst investigation summarization (`POST /investigations/{id}/ai-summary`) separating verified facts from simulated projections.
+  - **Evidence Vault & Chain-of-Custody (`app/modules/evidence/`):**
+    - Added validated file upload (`/evidence/upload`, enforcing `MAX_EVIDENCE_UPLOAD_BYTES`, rejecting blocked executable extensions & ELF/PE/Mach-O magic headers, sanitizing filenames, and guarding storage paths via `.resolve().is_relative_to(...)`), canonical reference evidence (`/evidence/reference`), `SHA-256` verification (`/evidence/{id}/verify`), and immutable `evidence_custody_events` (`collected`, `linked_to_investigation`, `integrity_verified`, `integrity_mismatch`, `downloaded`), explicitly noting no third-party legal forensic certification is claimed.
+  - **Evidence-Backed Reporting Engine (`app/modules/reports/`):**
+    - Built pure-Python ReportLab PDF (`reportlab>=4.2.0`), JSON, and Markdown generators (`generator.py`, `pdf_renderer.py`, Celery task `aegisgraph.generate_security_report`) pulling strictly from persisted DB records across all 7 templates (`workspace_posture`, `vulnerability_remediation`, `attack_path_exposure`, `threat_detection_analytics`, `threat_intel_correlation`, `investigation_report`, `simulation_comparison`), clearly separating verified facts, inferred signals, and simulated projections.
+  - **Demo Bootstrap & Frontend Screens (`demo_seed.py`, `frontend/src/features/{simulations,investigations,evidence,reports}/`):**
+    - Extended idempotent demo seeding (`INC-DEMO-01`, `isolate_asset` simulation eliminating `3/3` paths, `SHA-256` reference evidence, and PDF workspace posture report) and kept seeded lateral topology edges active across graph re-syncs.
+    - Built `/simulations`, `/investigations`, `/investigations/:investigationId`, `/evidence`, and `/reports` inside the unified hybrid dark/light enterprise shell (no theme switcher), adding `apiDownloadBlob` for authenticated PDF/JSON/Markdown/evidence downloads.
+- **Database Migration:** `0009_sim_investigations_reports` (`simulation_runs`, `investigations`, `investigation_links`, `investigation_activities`, `evidence_records`, `evidence_custody_events`, `generated_reports`), verified reversible `downgrade 0008_intel_correl_ai_analyst -> upgrade head`.
+- **Verification Results (2026-12-13):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **65 passed, 0 failed in 61.88s** (including `test_phase9_unit.py` 4/4, `test_phase9_integration.py` live Postgres non-mutation/RBAC/isolation/all-7-reports PDF+JSON E2E, and Phases 1–8 suites with real scanners).
+  - Backend API `pytest -v` (`RUN_INFRA_TESTS=1`): **64 passed, 1 skipped** (`test_real_scanner_binaries_execute_when_installed` skipped on API image without CLI scanners).
+  - Alembic downgrade `0009_sim_investigations_reports -> 0008_intel_correl_ai_analyst` and `upgrade head`: passed.
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**26 passed across 12 test files**), and `npm run build`: all passed.
+  - Root infra tests (`docker compose config --quiet`, `tests/infra/test_compose_foundation.py`): **2 passed**.
+  - Live HTTP verification on seeded demo workspace: `current_phase=9`, `phase9_status=active`, `sims=1` (`3 -> 0` paths eliminated, `100.0%` modeled risk reduction), `invs=1`, `evs=1`, `reps=1` (`%PDF-` valid `10,221`-byte download), and Vite `http://localhost:5173/` HTTP `200`.
