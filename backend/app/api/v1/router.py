@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.modules.ai_analyst.router import router as ai_analyst_router
 from app.modules.assets.router import router as assets_router
 from app.modules.attack_paths.router import router as attack_paths_router
 from app.modules.audit.router import router as audit_router
@@ -24,3 +25,4 @@ api_v1_router.include_router(vuln_intel_router)
 api_v1_router.include_router(graph_router)
 api_v1_router.include_router(attack_paths_router)
 api_v1_router.include_router(ml_detection_router)
+api_v1_router.include_router(ai_analyst_router)

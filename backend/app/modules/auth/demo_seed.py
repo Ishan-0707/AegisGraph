@@ -9,6 +9,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.modules.ai_analyst.correlator import execute_workspace_correlation
+from app.modules.ai_analyst.models import (
+    CorrelationSyncRun,
+    KnowledgeEmbedding,
+    ThreatCorrelation,
+)
+from app.modules.ai_analyst.retriever import reindex_workspace_knowledge
 from app.modules.assets.models import Asset
 from app.modules.attack_paths.models import (
     AttackPathAnalysisRun,
@@ -596,6 +603,37 @@ def seed_demo_environment(db: Session, *, settings: Settings) -> tuple[User, Wor
             ),
         )
         sync_workspace_graph(db, workspace_id=workspace.id, triggered_by=user.id)
+
+    # Seed Phase 8 correlations and pgvector knowledge index idempotently
+    existing_correls = int(
+        db.scalar(
+            select(func.count(ThreatCorrelation.id)).where(
+                ThreatCorrelation.workspace_id == workspace.id
+            )
+        )
+        or 0
+    )
+    if existing_correls == 0:
+        correl_run = CorrelationSyncRun(
+            workspace_id=workspace.id,
+            triggered_by=user.id,
+            status="queued",
+            include_external_refresh=False,
+        )
+        db.add(correl_run)
+        db.flush()
+        execute_workspace_correlation(db, run=correl_run, include_external_refresh=False)
+
+    existing_chunks = int(
+        db.scalar(
+            select(func.count(KnowledgeEmbedding.id)).where(
+                KnowledgeEmbedding.workspace_id == workspace.id
+            )
+        )
+        or 0
+    )
+    if existing_chunks == 0:
+        reindex_workspace_knowledge(db, workspace_id=workspace.id)
 
     record_audit_event(
         db,
