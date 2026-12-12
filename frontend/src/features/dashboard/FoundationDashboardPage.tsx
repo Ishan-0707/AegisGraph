@@ -242,7 +242,7 @@ export function FoundationDashboardPage({
 
             <SurfaceCard
               title="Security Intelligence & Operations Hub"
-              subtitle="Jump into active Phase 2–8 analytical capabilities (Simulator & Case Reports scheduled for Phase 9)"
+              subtitle="Jump into active Phase 2–9 analytical capabilities, what-if simulations, and evidence-backed reporting"
               className="lg:col-span-3"
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -319,6 +319,21 @@ export function FoundationDashboardPage({
                   </div>
                   <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
                     Grounded pgvector RAG investigation, citation audit & cross-signal correlation.
+                  </p>
+                </Link>
+                <Link
+                  to="/simulations"
+                  className="group rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5 transition-all hover:border-emerald-600 hover:bg-emerald-500/10"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-2 text-xs font-semibold text-text-primary">
+                      <ShieldCheck className="h-4 w-4 text-emerald-700" />
+                      Simulations, Cases & Reports
+                    </span>
+                    <StatusBadge label="Phase 9" tone="healthy" />
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-text-secondary">
+                    Non-destructive what-if remediation, SHA-256 evidence, investigations & PDF exports.
                   </p>
                 </Link>
                 <Link

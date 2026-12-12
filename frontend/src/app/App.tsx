@@ -14,13 +14,18 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { ProtectedRoute } from "@/features/auth/ProtectedRoute";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { FoundationDashboardPage } from "@/features/dashboard/FoundationDashboardPage";
+import { EvidencePage } from "@/features/evidence/EvidencePage";
 import { FindingDetailPage } from "@/features/findings/FindingDetailPage";
 import { FindingsPage } from "@/features/findings/FindingsPage";
 import { GraphExplorerPage } from "@/features/graph/GraphExplorerPage";
 import { ThreatIntelligencePage } from "@/features/intelligence/ThreatIntelligencePage";
+import { InvestigationDetailPage } from "@/features/investigations/InvestigationDetailPage";
+import { InvestigationsPage } from "@/features/investigations/InvestigationsPage";
 import { DetectionDetailPage } from "@/features/mlAnalytics/DetectionDetailPage";
 import { MlAnalyticsPage } from "@/features/mlAnalytics/MlAnalyticsPage";
+import { ReportsPage } from "@/features/reports/ReportsPage";
 import { ScansPage } from "@/features/scans/ScansPage";
+import { SimulationsPage } from "@/features/simulations/SimulationsPage";
 import { FutureModulePlaceholderPage } from "@/features/system/FutureModulePlaceholderPage";
 import { SystemHealthPage } from "@/features/system/SystemHealthPage";
 import { useSystemHealth } from "@/features/system/useSystemHealth";
@@ -63,6 +68,11 @@ function ProtectedShellRoutes() {
           <Route path="/ml-analytics/:detectionId" element={<DetectionDetailPage />} />
           <Route path="/intelligence" element={<ThreatIntelligencePage />} />
           <Route path="/analyst" element={<AiAnalystPage />} />
+          <Route path="/simulations" element={<SimulationsPage />} />
+          <Route path="/investigations" element={<InvestigationsPage />} />
+          <Route path="/investigations/:investigationId" element={<InvestigationDetailPage />} />
+          <Route path="/evidence" element={<EvidencePage />} />
+          <Route path="/reports" element={<ReportsPage />} />
           {futureModules.map((mod) => (
             <Route
               key={mod.id}

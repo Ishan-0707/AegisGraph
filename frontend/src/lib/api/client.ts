@@ -156,3 +156,44 @@ export async function apiRequest<T>(
     );
   }
 }
+
+export async function apiDownloadBlob(
+  path: string,
+  timeoutMs = 20000,
+): Promise<{ blob: Blob; filename: string }> {
+  const url = `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
+  const runFetch = async (tokenOverride?: string | null) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const headers = new Headers();
+    const token = tokenOverride ?? accessTokenProvider?.() ?? null;
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    try {
+      return await fetch(url, { credentials: "include", signal: controller.signal, headers });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  let response = await runFetch();
+  if (response.status === 401 && refreshHandler) {
+    const renewed = await refreshHandler();
+    if (renewed) {
+      response = await runFetch(renewed);
+    }
+  }
+  if (!response.ok) {
+    throw new ApiClientError(`Download failed with status ${response.status}`, {
+      status: response.status,
+      code: `http_${response.status}`,
+    });
+  }
+  const disp = response.headers.get("content-disposition") ?? "";
+  const match = /filename="([^"]+)"/.exec(disp);
+  return {
+    blob: await response.blob(),
+    filename: match?.[1] ?? "aegisgraph-download",
+  };
+}
