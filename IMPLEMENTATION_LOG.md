@@ -221,3 +221,28 @@ This log records phase completions, architectural decisions, database migrations
   - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**21 passed across 10 test files**), and `npm run build`: all passed.
   - Root infra validation (`docker compose config --quiet`, `tests/infra/test_compose_foundation.py`): **2 passed**.
   - Live API verification on seeded workspace: `hist_gradient_boosting` held-out test metrics `F1=1.0`, `ROC-AUC=1.0`, `FPR=0.0`; `isolation_forest` `F1=0.8`, `ROC-AUC=1.0`, `FPR=0.0`; `pytorch_autoencoder` `F1=1.0`, `ROC-AUC=1.0`, `train_final_mse=0.232346`.
+
+---
+
+## Phase 8: Threat Intelligence Correlation & AI Security Analyst (Completed — 2026-12-12)
+
+- **Scope Delivered:**
+  - **Threat Intelligence Correlation Engine (`app/modules/ai_analyst/correlator.py`, `IntelThreatContext`, `ThreatCorrelation`):**
+    - Correlates NVD, CISA KEV, FIRST EPSS, MITRE ATT&CK (`MitreTechnique` + optional MITRE STIX `intrusion-set`/`campaign` reference links via `fetch_stix_threat_contexts`), canonical vulnerabilities, Phase 7 ML detections & failure bursts, and Phase 6 attack paths / chokepoints.
+    - Deduplicates correlations on `(workspace_id, correlation_fingerprint)`, computes weighted confidence, tracks provider catalog freshness / `stale_warnings`, handles upstream feed outages gracefully, and strictly separates `verified_intelligence`, `inferred_association`, and `contextual_intelligence`.
+  - **pgvector + SentenceTransformers RAG & Prompt-Injection Defense (`embedder.py`, `retriever.py`, `sanitizer.py`):**
+    - Pre-cached CPU `sentence-transformers/all-MiniLM-L6-v2` (384-d) inside both `Dockerfile` and `Dockerfile.worker` (`/opt/hf_cache`), indexing sanitized workspace assets, vulnerabilities, scanner findings, attack paths, ML detections, correlations, and ATT&CK records into `knowledge_embeddings` (`Vector(384)`, HNSW `vector_cosine_ops` index).
+    - Hybrid workspace-isolated retrieval (cosine similarity + exact CVE/ATT&CK/citation boost + relevance threshold), redacting credential patterns, neutralizing prompt-injection directives (`sanitized_injection_count`), and wrapping evidence inside untrusted `<evidence>` XML blocks.
+  - **OpenRouter LLM Provider Abstraction, Grounding Audit & Analyst Workflows (`llm_client.py`, `prompts.py`, `service.py`, `tasks.py`, `router.py`):**
+    - Provider abstraction defaulting to **OpenRouter** (`OPENROUTER_API_KEY`, `OPENROUTER_BASE_URL`, `LLM_MODEL` exclusively from env vars with `repr=False`, Redis per-user minute rate limiting, retries, timeouts, zero key leakage). Falls back deterministically to `extractive_fallback` when credentials are absent/unavailable and returns `insufficient_evidence` when no workspace chunks meet threshold.
+    - Post-generation `verify_response_grounding` strips unknown citations and flags ungrounded CVE/ATT&CK mentions. Added persistent `analyst_sessions` & `analyst_messages`, SSE streaming (`/ask/stream`), Markdown investigation export (`/export`), RBAC (`INTEL_CORRELATE_READ`, `INTEL_CORRELATE_MANAGE`, `ANALYST_READ`, `ANALYST_ASK`), Celery tasks (`aegisgraph.run_intel_correlation`, `aegisgraph.reindex_knowledge`), and audit logging.
+  - **Frontend Screens (`frontend/src/features/intelligence/`, `frontend/src/features/analyst/`):**
+    - Built `/intelligence` (`ThreatIntelligencePage`: correlation overview, feed freshness warnings, filters, status triage, evidence provenance inspector, and "Investigate with AI" handoff) and `/analyst` (`AiAnalystPage`: persistent session sidebar, starter prompts, Markdown export, response mode & citation audit badges, clickable citations, and Retrieved Evidence inspector), preserving the hybrid visual system.
+- **Database Migration:** `0008_intel_correl_ai_analyst` (`intel_threat_contexts`, `correlation_sync_runs`, `threat_correlations`, `knowledge_embeddings` + HNSW index, `analyst_sessions`, `analyst_messages`), verified downgrade to `0007_ml_threat_detection` and upgrade to `head`.
+- **Verification Results (2026-12-12):**
+  - Backend `ruff check app tests`: passed (`0` errors).
+  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **60 passed, 0 failed in 59.53s** (Phase 8 sanitizer/grounding/OpenRouter/STIX unit tests, live Postgres+pgvector+`all-MiniLM-L6-v2` RAG/correlation/SSE/isolation/RBAC integration tests, plus full Phase 1–7 suites).
+  - Alembic downgrade `0008_intel_correl_ai_analyst -> 0007_ml_threat_detection` and `upgrade head`: passed.
+  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**23 passed across 11 test files**), and `npm run build`: all passed.
+  - Root infra validation (`docker compose config --quiet`, `tests/infra/test_compose_foundation.py`): **2 passed**.
+  - Live HTTP verification on seeded demo workspace: `current_phase=8`, `13` correlations (`2` verified, `11` inferred, `2` KEV attack-path links), `33` pgvector chunks indexed with `sentence-transformers/all-MiniLM-L6-v2`, live grounded `/analyst/sessions/{id}/ask` returning `extractive_fallback` with `8` retrieved citations and `grounding_passed=True`, and `http://localhost:5173/` HTTP `200`.
