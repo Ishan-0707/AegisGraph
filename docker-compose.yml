@@ -72,6 +72,19 @@ services:
       DEMO_WORKSPACE_NAME: ${DEMO_WORKSPACE_NAME:-AegisGraph Demo Environment}
       INGESTION_STORAGE_DIR: /var/lib/aegisgraph/ingestion
       SCANNER_TIMEOUT_SECONDS: ${SCANNER_TIMEOUT_SECONDS:-180}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-4o-mini}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-1200}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.1}
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      RAG_TOP_K: ${RAG_TOP_K:-8}
+      RAG_MIN_RELEVANCE: ${RAG_MIN_RELEVANCE:-0.22}
+      ANALYST_RATE_LIMIT_PER_MINUTE: ${ANALYST_RATE_LIMIT_PER_MINUTE:-20}
     ports:
       - "${BACKEND_HOST_PORT:-8000}:8000"
     volumes:
@@ -110,6 +123,14 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-aegisgraph-local-dev-only-jwt-secret-change-in-prod-32bytes}
       INGESTION_STORAGE_DIR: /var/lib/aegisgraph/ingestion
       SCANNER_TIMEOUT_SECONDS: ${SCANNER_TIMEOUT_SECONDS:-180}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-4o-mini}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      RAG_EMBEDDING_MODEL: ${RAG_EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
     volumes:
       - aegisgraph_ingestion_data:/var/lib/aegisgraph/ingestion
       - aegisgraph_trivy_cache:/root/.cache/trivy

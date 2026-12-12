@@ -47,6 +47,11 @@ class Permission(StrEnum):
     ML_READ = "ml:read"
     ML_OPERATE = "ml:operate"
 
+    INTEL_CORRELATE_READ = "intel_correlate:read"
+    INTEL_CORRELATE_MANAGE = "intel_correlate:manage"
+    ANALYST_READ = "analyst:read"
+    ANALYST_ASK = "analyst:ask"
+
     AUDIT_READ = "audit:read"
 
 
@@ -77,6 +82,10 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.TELEMETRY_INGEST,
             Permission.ML_READ,
             Permission.ML_OPERATE,
+            Permission.INTEL_CORRELATE_READ,
+            Permission.INTEL_CORRELATE_MANAGE,
+            Permission.ANALYST_READ,
+            Permission.ANALYST_ASK,
             Permission.AUDIT_READ,
         }
     ),
@@ -103,6 +112,10 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.TELEMETRY_INGEST,
             Permission.ML_READ,
             Permission.ML_OPERATE,
+            Permission.INTEL_CORRELATE_READ,
+            Permission.INTEL_CORRELATE_MANAGE,
+            Permission.ANALYST_READ,
+            Permission.ANALYST_ASK,
         }
     ),
     WorkspaceRole.VIEWER: frozenset(
@@ -117,6 +130,8 @@ ROLE_PERMISSIONS: dict[WorkspaceRole, frozenset[Permission]] = {
             Permission.ATTACK_PATH_READ,
             Permission.TELEMETRY_READ,
             Permission.ML_READ,
+            Permission.INTEL_CORRELATE_READ,
+            Permission.ANALYST_READ,
         }
     ),
 }

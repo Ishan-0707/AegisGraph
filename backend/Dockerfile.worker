@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PYTHONPATH=/app \
+    HF_HOME=/opt/hf_cache \
     SEMGREP_SEND_METRICS=off \
     TRIVY_DISABLE_TELEMETRY=true
 
@@ -40,6 +41,7 @@ RUN ARCH="$(dpkg --print-architecture)" \
 
 COPY pyproject.toml ./
 RUN mkdir -p app && pip install --default-timeout=180 --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]" semgrep
+RUN mkdir -p /opt/hf_cache && python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
 
 RUN semgrep --version && osv-scanner --version && trivy --version
 

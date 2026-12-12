@@ -82,6 +82,21 @@ class Settings(BaseSettings):
     ml_min_supervised_samples: int = Field(default=24, ge=10, le=5000)
     ml_default_contamination: float = Field(default=0.12, ge=0.01, le=0.49)
 
+    # Phase 8 Threat Intelligence Correlation, RAG & AI Security Analyst settings
+    llm_provider: str = Field(default="openrouter")
+    openrouter_api_key: str | None = Field(default=None, repr=False)
+    openrouter_base_url: str = Field(default="https://openrouter.ai/api/v1")
+    llm_api_key: str | None = Field(default=None, repr=False)
+    llm_base_url: str | None = Field(default=None)
+    llm_model: str = Field(default="openai/gpt-4o-mini")
+    llm_timeout_seconds: int = Field(default=30, ge=5, le=120)
+    llm_max_tokens: int = Field(default=1200, ge=128, le=4096)
+    llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)
+    rag_embedding_model: str = Field(default="sentence-transformers/all-MiniLM-L6-v2")
+    rag_top_k: int = Field(default=8, ge=1, le=20)
+    rag_min_relevance: float = Field(default=0.22, ge=0.0, le=0.95)
+    analyst_rate_limit_per_minute: int = Field(default=20, ge=1, le=200)
+
     @field_validator("api_v1_prefix")
     @classmethod
     def validate_api_prefix(cls, value: str) -> str:
