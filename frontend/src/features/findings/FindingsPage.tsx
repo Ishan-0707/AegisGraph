@@ -1,4 +1,4 @@
-import { Search, ShieldAlert } from "lucide-react";
+import { FileSearch, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -139,13 +139,12 @@ export function FindingsPage() {
     <div>
       <PageHeader
         title="Security Findings"
-        description={`Normalized findings and provenance ingested from Semgrep, OSV-Scanner, and Trivy in ${activeWorkspace.name}. Threat-feed enrichment (NVD/KEV/EPSS) activates in Phase 4.`}
+        description={`Security findings and provenance ingested from Semgrep, OSV-Scanner, and Trivy in ${activeWorkspace.name}.`}
         breadcrumbs={[
           { label: "AegisGraph", to: "/" },
           { label: "Security Scans", to: "/scans" },
           { label: "Security Findings" },
         ]}
-        badge={{ label: "Phase 3 · Normalized", tone: "info" }}
       />
 
       <section className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -153,7 +152,7 @@ export function FindingsPage() {
           label="Total Findings"
           value={String(summary?.total ?? 0)}
           detail={`Scoped to ${activeWorkspace.name}`}
-          icon={<ShieldAlert className="h-4 w-4" />}
+          icon={<FileSearch className="h-4 w-4" />}
         />
         <MetricCard
           label="Critical & High"

@@ -66,7 +66,7 @@ const EDGE_HAS_VULN = {
   updated_at: "2026-12-12T00:00:00Z",
 };
 
-describe("Phase 5 Graph Explorer UI & Hybrid Visual System", () => {
+describe("Security Graph Explorer UI & Visual System", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     window.history.pushState({}, "", "/");
@@ -320,15 +320,15 @@ describe("Phase 5 Graph Explorer UI & Hybrid Visual System", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("AegisGraph Control Overview")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
     });
     // Zero theme switcher in hybrid system
     expect(screen.queryByRole("button", { name: /theme|light/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("link", { name: /^Topology Graph$/i }));
+    await user.click(screen.getByRole("link", { name: /^Security Graph$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("Topology & Relationship Graph")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Graph" })).toBeInTheDocument();
     });
     expect(screen.getByTestId("cytoscape-graph-container")).toBeInTheDocument();
 
@@ -338,6 +338,10 @@ describe("Phase 5 Graph Explorer UI & Hybrid Visual System", () => {
       expect(screen.getByText(/Structural Blast Radius/i)).toBeInTheDocument();
     });
     expect(screen.getByRole("link", { name: /Open Asset/i })).toHaveAttribute("href", "/assets/a-1");
+    expect(
+      screen.getByText(/weighted attack-path risk scoring is available in Attack Paths/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\bphase\s+\d+[a-z]?\b/i)).not.toBeInTheDocument();
 
     // Expand 1-hop neighborhood
     await user.click(screen.getByRole("button", { name: /Explore 1-Hop/i }));

@@ -216,7 +216,7 @@ export function ReportsPage() {
                 <select
                   value={reportType}
                   onChange={(e) => setReportType(e.target.value as ReportType)}
-                  className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                 >
                   {templates.map((t) => (
                     <option key={t.report_type} value={t.report_type}>
@@ -238,7 +238,7 @@ export function ReportsPage() {
                   value={customTitle}
                   onChange={(e) => setCustomTitle(e.target.value)}
                   placeholder="Uses template title if blank"
-                  className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                 />
               </div>
 
@@ -250,7 +250,7 @@ export function ReportsPage() {
                   <select
                     value={reportFormat}
                     onChange={(e) => setReportFormat(e.target.value as ReportFormat)}
-                    className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                   >
                     <option value="pdf">Structured PDF</option>
                     <option value="json">Structured JSON</option>
@@ -265,7 +265,7 @@ export function ReportsPage() {
                     type="text"
                     value={scopeSummary}
                     onChange={(e) => setScopeSummary(e.target.value)}
-                    className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                    className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                   />
                 </div>
               </div>
@@ -291,9 +291,9 @@ export function ReportsPage() {
             />
           ) : (
             <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle bg-slate-50 px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-elevated/80 px-3 py-2 text-xs">
                 <div className="flex items-center gap-2">
-                  <FileCheck2 className="h-4 w-4 text-emerald-600" />
+                  <FileCheck2 className="h-4 w-4 text-emerald-400" />
                   <span>
                     Provenance:{" "}
                     {(selectedReport.content_json?.provenance_sources ?? []).join(", ") ||
@@ -328,19 +328,19 @@ export function ReportsPage() {
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded border border-emerald-200 bg-emerald-50/50 p-3">
-                  <h5 className="mb-1 text-xs font-semibold text-emerald-800">
+                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3">
+                  <h5 className="mb-1 text-xs font-semibold text-emerald-300">
                     Verified Facts & Evidence
                   </h5>
-                  <pre className="max-h-48 overflow-auto font-mono text-[11px] text-slate-700">
+                  <pre className="max-h-48 overflow-auto font-mono text-[11px] text-text-secondary">
                     {JSON.stringify(selectedReport.content_json?.verified_facts ?? {}, null, 2)}
                   </pre>
                 </div>
-                <div className="rounded border border-amber-200 bg-amber-50/50 p-3">
-                  <h5 className="mb-1 text-xs font-semibold text-amber-800">
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3">
+                  <h5 className="mb-1 text-xs font-semibold text-amber-300">
                     Inferred / Simulated Results
                   </h5>
-                  <pre className="max-h-48 overflow-auto font-mono text-[11px] text-slate-700">
+                  <pre className="max-h-48 overflow-auto font-mono text-[11px] text-text-secondary">
                     {JSON.stringify(
                       {
                         inferred_signals: selectedReport.content_json?.inferred_signals ?? {},

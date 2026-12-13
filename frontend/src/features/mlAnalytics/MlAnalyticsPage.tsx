@@ -7,7 +7,6 @@ import {
   Database,
   Play,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -25,6 +24,7 @@ import {
 } from "recharts";
 
 import {
+  CHART_THEME,
   Button,
   DataTable,
   EmptyState,
@@ -322,7 +322,7 @@ export function MlAnalyticsPage() {
           {row.vulnerability_id && (
             <Link
               to={`/vulnerabilities/${row.vulnerability_id}`}
-              className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[#B45309]"
+              className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-300 hover:border-amber-400"
             >
               {row.correlated_cves_json[0] ?? "Vuln"}
             </Link>
@@ -449,7 +449,7 @@ export function MlAnalyticsPage() {
         title="ML/DL Threat Detection & Behavioral Analytics"
         description="Scikit-learn anomaly & calibrated classifiers combined with CPU PyTorch behavioral autoencoders, grounded in workspace asset and vulnerability context."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "ML Threat Analytics" }]}
-        badge={{ label: "Phase 7 · ML/DL Engine", tone: "info" }}
+        badge={{ label: "Behavioral Analytics", tone: "info" }}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -536,7 +536,7 @@ export function MlAnalyticsPage() {
 
       {analytics && analytics.insufficient_data && (
         <div className="flex items-start gap-3 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-4 text-xs text-text-primary">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <div>
             <p className="font-semibold">Insufficient Behavioral Baseline</p>
             <p className="mt-0.5 text-text-secondary">{analytics.data_status_notice}</p>
@@ -552,7 +552,7 @@ export function MlAnalyticsPage() {
           statusTone={(analytics?.open_detections_count ?? 0) > 0 ? "high" : "healthy"}
           accent="critical"
           detail="Deduplicated per (workspace, fingerprint)"
-          icon={<ShieldAlert className="h-4 w-4" />}
+          icon={<Activity className="h-4 w-4" />}
         />
         <MetricCard
           label="Active ML/DL Models"
@@ -696,12 +696,17 @@ export function MlAnalyticsPage() {
                     data={analytics?.hourly_distribution ?? []}
                     margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                    <XAxis dataKey="hour_utc" tick={{ fontSize: 11, fill: "#475569" }} />
-                    <YAxis tick={{ fontSize: 11, fill: "#64748b" }} allowDecimals={false} />
-                    <Tooltip />
-                    <Bar dataKey="total_events" name="Total Events" fill="#2563eb" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="failed_events" name="Failed/Denied" fill="#dc2626" radius={[3, 3, 0, 0]} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} vertical={false} />
+                    <XAxis dataKey="hour_utc" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                    <YAxis tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} allowDecimals={false} />
+                    <Tooltip
+                      cursor={{ fill: "rgba(67, 200, 148, 0.08)" }}
+                      contentStyle={CHART_THEME.tooltipContentStyle}
+                      labelStyle={CHART_THEME.tooltipLabelStyle}
+                      itemStyle={CHART_THEME.tooltipItemStyle}
+                    />
+                    <Bar dataKey="total_events" name="Total Events" fill="#43c894" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="failed_events" name="Failed/Denied" fill="#e16f67" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -718,17 +723,21 @@ export function MlAnalyticsPage() {
                       data={analytics.timeline}
                       margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                      <XAxis dataKey="bucket" tick={{ fontSize: 11, fill: "#475569" }} />
-                      <YAxis tick={{ fontSize: 11, fill: "#64748b" }} allowDecimals={false} />
-                      <Tooltip />
+                      <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} vertical={false} />
+                      <XAxis dataKey="bucket" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                      <YAxis tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} allowDecimals={false} />
+                      <Tooltip
+                        contentStyle={CHART_THEME.tooltipContentStyle}
+                        labelStyle={CHART_THEME.tooltipLabelStyle}
+                        itemStyle={CHART_THEME.tooltipItemStyle}
+                      />
                       <Area
                         type="monotone"
                         dataKey="total_events"
                         name="Events"
-                        stroke="#2563eb"
-                        fill="#2563eb"
-                        fillOpacity={0.18}
+                        stroke="#43c894"
+                        fill="#43c894"
+                        fillOpacity={0.2}
                       />
                       <Area
                         type="monotone"
@@ -795,11 +804,16 @@ export function MlAnalyticsPage() {
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={severityChartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                  <XAxis dataKey="severity" tick={{ fontSize: 11, fill: "#475569" }} />
-                  <YAxis tick={{ fontSize: 11, fill: "#64748b" }} allowDecimals={false} />
-                  <Tooltip />
-                  <Bar dataKey="count" name="Detections" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} vertical={false} />
+                  <XAxis dataKey="severity" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                  <YAxis tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} allowDecimals={false} />
+                  <Tooltip
+                    cursor={{ fill: "rgba(34, 211, 238, 0.08)" }}
+                    contentStyle={CHART_THEME.tooltipContentStyle}
+                    labelStyle={CHART_THEME.tooltipLabelStyle}
+                    itemStyle={CHART_THEME.tooltipItemStyle}
+                  />
+                  <Bar dataKey="count" name="Detections" fill="#43c894" radius={[6, 6, 0, 0]} maxBarSize={56} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

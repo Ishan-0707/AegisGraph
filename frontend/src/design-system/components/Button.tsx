@@ -4,17 +4,18 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-lg text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/35 disabled:pointer-events-none disabled:opacity-50",
+  "aegis-button inline-flex items-center justify-center gap-2 rounded-lg text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/50 disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
         primary:
-          "bg-accent-primary text-white border border-accent-primary hover:bg-blue-700 shadow-sm",
+          "bg-accent-primary text-[#07100c] font-semibold border border-accent-primary/80 hover:bg-emerald-300 shadow-sm",
         secondary:
-          "bg-surface text-text-primary border border-border-strong hover:bg-elevated shadow-[0_1px_2px_rgba(15,23,42,0.04)]",
-        ghost: "text-text-secondary hover:bg-elevated hover:text-text-primary",
+          "bg-elevated text-text-primary border border-border-strong hover:bg-interactive hover:border-accent-primary/40 shadow-sm",
+        ghost:
+          "text-text-secondary hover:bg-elevated/80 hover:text-text-primary border border-transparent",
         danger:
-          "bg-status-unhealthy/10 text-status-unhealthy border border-status-unhealthy/35 hover:bg-status-unhealthy/20",
+          "bg-status-unhealthy/12 text-status-unhealthy border border-status-unhealthy/35 hover:bg-status-unhealthy/22",
       },
       size: {
         sm: "h-7.5 px-2.5 py-1",

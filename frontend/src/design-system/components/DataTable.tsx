@@ -49,9 +49,9 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+    <div className="overflow-x-auto rounded-xl border border-border-subtle bg-surface/90">
       <table className="w-full border-collapse text-left text-xs">
-        <thead className="border-b border-border-subtle bg-elevated text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <thead className="border-b border-border-subtle bg-elevated/95 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-muted">
           <tr>
             {columns.map((col) => (
               <th key={col.key} className={cn("px-4 py-3 font-semibold", col.className)}>
@@ -60,7 +60,7 @@ export function DataTable<T>({
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border-subtle bg-surface">
+        <tbody className="divide-y divide-border-subtle">
           {rows.map((row) => {
             const key = rowKey(row);
             const isActive = activeRowKey !== null && key === activeRowKey;
@@ -69,11 +69,11 @@ export function DataTable<T>({
                 key={key}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={cn(
-                  "transition-colors",
+                  "transition-colors duration-100",
                   onRowClick && "cursor-pointer",
                   isActive
-                    ? "bg-accent-primary/8"
-                    : "hover:bg-elevated/75",
+                    ? "bg-accent-primary/10 ring-1 ring-inset ring-accent-primary/30"
+                    : "hover:bg-elevated/70",
                 )}
               >
                 {columns.map((col) => (

@@ -12,15 +12,15 @@ export type BadgeTone =
   | "low";
 
 const TONE_STYLES: Record<BadgeTone, string> = {
-  healthy: "bg-status-healthy/12 text-status-healthy border-status-healthy/30",
-  degraded: "bg-status-degraded/12 text-status-degraded border-status-degraded/30",
-  unhealthy: "bg-status-unhealthy/12 text-status-unhealthy border-status-unhealthy/30",
-  info: "bg-accent-primary/12 text-accent-primary border-accent-primary/30",
+  healthy: "bg-emerald-400/10 text-emerald-200 border-emerald-300/20",
+  degraded: "bg-amber-300/10 text-amber-100 border-amber-200/20",
+  unhealthy: "bg-rose-400/10 text-rose-200 border-rose-300/20",
+  info: "bg-emerald-400/10 text-emerald-200 border-emerald-300/20",
   neutral: "bg-elevated text-text-secondary border-border-strong",
-  critical: "bg-severity-critical/12 text-severity-critical border-severity-critical/30",
-  high: "bg-severity-high/12 text-severity-high border-severity-high/30",
-  medium: "bg-severity-medium/12 text-severity-medium border-severity-medium/30",
-  low: "bg-severity-low/12 text-severity-low border-severity-low/30",
+  critical: "bg-severity-critical/12 text-rose-200 border-severity-critical/25",
+  high: "bg-severity-high/12 text-orange-200 border-severity-high/25",
+  medium: "bg-severity-medium/12 text-amber-100 border-severity-medium/25",
+  low: "bg-severity-low/10 text-emerald-200 border-severity-low/20",
 };
 
 const DOT_STYLES: Record<BadgeTone, string> = {
@@ -51,13 +51,20 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider",
+        "aegis-status-badge inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-semibold",
         TONE_STYLES[tone],
         className,
       )}
     >
       {withDot ? (
-        <span className={cn("h-1.5 w-1.5 rounded-full", DOT_STYLES[tone])} aria-hidden="true" />
+        <span
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            DOT_STYLES[tone],
+            (tone === "critical" || tone === "unhealthy") && "aegis-critical-pulse",
+          )}
+          aria-hidden="true"
+        />
       ) : null}
       {label}
     </span>

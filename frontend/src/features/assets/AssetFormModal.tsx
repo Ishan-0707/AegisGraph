@@ -115,7 +115,7 @@ export function AssetFormModal({
               {initialAsset ? `Edit Asset: ${initialAsset.name}` : "Register Security Asset"}
             </h2>
             <p className="text-[11px] text-text-muted">
-              Manual workspace asset registration (Phase 2).
+              Register an asset within the active workspace.
             </p>
           </div>
           <button

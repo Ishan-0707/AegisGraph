@@ -1,50 +1,44 @@
-/* AegisGraph Hybrid Light-and-Dark Enterprise Design System Tokens */
+/* AegisGraph graphite, forest and jade visual system */
 :root {
-  color-scheme: light;
-
-  /* Light Enterprise Main Workspace */
-  --bg-canvas: #f4f6fa;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f8fafc;
-  --bg-interactive: #e2e8f0;
-
-  --border-subtle: #e2e8f0;
-  --border-strong: #cbd5e1;
-
-  --text-primary: #0f172a;
-  --text-secondary: #334155;
-  --text-muted: #64748b;
-
-  /* Primary Blue & Semantic Status/Severity Palette */
-  --accent-primary: #2563eb;
-  --accent-muted: #dbeafe;
-
-  --status-healthy: #059669;
-  --status-degraded: #d97706;
-  --status-unhealthy: #dc2626;
-  --status-info: #2563eb;
-
-  --severity-critical: #dc2626;
-  --severity-high: #ea580c;
-  --severity-medium: #d97706;
-  --severity-low: #2563eb;
-
-  /* Deep Navy Navigation Chrome */
-  --chrome-bg: #0b1324;
-  --chrome-surface: #111c33;
-  --chrome-elevated: #182745;
-  --chrome-border: #1e3154;
-  --chrome-text: #f8fafc;
-  --chrome-text-muted: #94a3b8;
-  --chrome-accent: #3b82f6;
-
-  /* High-Contrast Graph Canvas & Entity Colors */
-  --graph-canvas: #0b111e;
-  --graph-surface: #11192b;
-  --graph-border: #23324d;
-  --entity-asset: #14b8a6;
-  --entity-identity: #f8fafc;
-  --entity-network: #a855f7;
-  --entity-package: #06b6d4;
-  --entity-vulnerability: #f59e0b;
+  color-scheme: dark;
+  --bg-canvas: #0a100e;
+  --bg-surface: #101815;
+  --bg-elevated: #17211d;
+  --bg-interactive: #202c26;
+  --border-subtle: rgba(178, 199, 186, 0.12);
+  --border-strong: rgba(178, 199, 186, 0.22);
+  --text-primary: #e8eee9;
+  --text-secondary: #b7c5bb;
+  --text-muted: #829188;
+  --accent-primary: #43c894;
+  --accent-secondary: #c5a96f;
+  --accent-muted: rgba(67, 200, 148, 0.12);
+  --status-healthy: #53c994;
+  --status-degraded: #d3b36e;
+  --status-unhealthy: #e16f67;
+  --status-info: #76bda2;
+  --severity-critical: #e16f67;
+  --severity-high: #d89c61;
+  --severity-medium: #d3b36e;
+  --severity-low: #70b998;
+  --chrome-bg: #0a100e;
+  --chrome-surface: #101815;
+  --chrome-elevated: #17211d;
+  --chrome-border: rgba(178, 199, 186, 0.12);
+  --chrome-text: #e8eee9;
+  --chrome-text-muted: #829188;
+  --chrome-accent: #43c894;
+  --graph-canvas: #0b1210;
+  --graph-surface: #111a16;
+  --graph-border: rgba(178, 199, 186, 0.16);
+  --entity-asset: #4bc696;
+  --entity-identity: #c5a96f;
+  --entity-network: #7d9ca0;
+  --entity-package: #80b69d;
+  --entity-vulnerability: #d89c61;
+  --motion-fast: 140ms;
+  --motion-base: 190ms;
+  --motion-enter: 250ms;
+  --motion-stagger: 55ms;
+  --motion-easing: cubic-bezier(0.2, 0.8, 0.2, 1);
 }

@@ -12,6 +12,7 @@ import {
 } from "recharts";
 
 import {
+  CHART_THEME,
   Button,
   EmptyState,
   ErrorState,
@@ -204,16 +205,23 @@ export function DetectionDetailPage() {
                 layout="vertical"
                 margin={{ top: 8, right: 16, left: 40, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11, fill: "#64748b" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} horizontal={false} />
+                <XAxis type="number" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
                 <YAxis
                   type="category"
                   dataKey="feature"
                   width={150}
-                  tick={{ fontSize: 11, fill: "#334155" }}
+                  tick={{ fontSize: 11, fill: "#CBD5E1" }}
+                  axisLine={{ stroke: CHART_THEME.gridStroke }}
+                  tickLine={false}
                 />
-                <Tooltip />
-                <Bar dataKey="impact" name="Attribution Weight" fill="#2563eb" radius={[0, 4, 4, 0]} />
+                <Tooltip
+                  cursor={{ fill: "rgba(34, 211, 238, 0.08)" }}
+                  contentStyle={CHART_THEME.tooltipContentStyle}
+                  labelStyle={CHART_THEME.tooltipLabelStyle}
+                  itemStyle={CHART_THEME.tooltipItemStyle}
+                />
+                <Bar dataKey="impact" name="Attribution Weight" fill="#43c894" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -229,7 +237,7 @@ export function DetectionDetailPage() {
             {detail.vulnerability_id && (
               <Link
                 to={`/vulnerabilities/${detail.vulnerability_id}`}
-                className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-1.5 text-xs font-medium text-[#B45309] hover:border-[#D97706]"
+                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:border-amber-400"
               >
                 Inspect Linked Vulnerability →
               </Link>

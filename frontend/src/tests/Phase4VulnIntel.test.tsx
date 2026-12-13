@@ -334,7 +334,7 @@ describe("Phase 4 Vulnerability & Threat Intelligence UI", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("AegisGraph Control Overview")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole("link", { name: /^Vulnerability Intel$/i }));

@@ -228,7 +228,7 @@ export function InvestigationsPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. INC-2026-04: External KEV Exposure on Ledger Service"
-                className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
               />
             </div>
             <div className="md:col-span-2">
@@ -239,7 +239,7 @@ export function InvestigationsPage() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
               />
             </div>
             <div>
@@ -247,7 +247,7 @@ export function InvestigationsPage() {
               <select
                 value={severity}
                 onChange={(e) => setSeverity(e.target.value as InvestigationSeverity)}
-                className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
               >
                 <option value="critical">Critical</option>
                 <option value="high">High</option>
@@ -261,12 +261,12 @@ export function InvestigationsPage() {
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as InvestigationPriority)}
-                className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
               >
-                <option value="p1">P1 (Immediate)</option>
-                <option value="p2">P2 (High)</option>
-                <option value="p3">P3 (Standard)</option>
-                <option value="p4">P4 (Low)</option>
+                <option value="p1">Immediate</option>
+                <option value="p2">High</option>
+                <option value="p3">Standard</option>
+                <option value="p4">Low</option>
               </select>
             </div>
             <div className="flex gap-2 md:col-span-2">
@@ -291,7 +291,7 @@ export function InvestigationsPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search investigation title..."
-            className="w-64 rounded-md border border-border-subtle px-3 py-1.5 text-sm"
+            className="w-64 rounded-md border border-border-subtle bg-elevated px-3 py-1.5 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
           />
           <select
             value={statusFilter}

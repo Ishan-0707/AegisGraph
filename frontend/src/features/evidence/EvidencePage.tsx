@@ -197,8 +197,8 @@ export function EvidencePage() {
       {error && <ErrorState title="Evidence Notice" message={error} />}
 
       {verifyBanner && (
-        <div className="flex items-start gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        <div className="flex items-start gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
           <span>{verifyBanner}</span>
         </div>
       )}
@@ -217,13 +217,13 @@ export function EvidencePage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Evidence title (e.g. Nginx Access Log Slice)"
-                  className="w-full rounded-md border border-border-subtle px-3 py-2 text-sm"
+                  className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                 />
                 <div className="grid gap-3 md:grid-cols-2">
                   <select
                     value={evidenceType}
                     onChange={(e) => setEvidenceType(e.target.value)}
-                    className="rounded-md border border-border-subtle px-3 py-2 text-sm"
+                    className="rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                   >
                     <option value="config_snapshot">Config Snapshot</option>
                     <option value="log_export">Log Export</option>
@@ -286,12 +286,12 @@ export function EvidencePage() {
                 </Button>
               </div>
 
-              <div className="rounded-md border border-border-subtle bg-slate-50 p-3 text-xs">
+              <div className="rounded-lg border border-cyan-500/30 bg-canvas/80 p-3.5 text-xs">
                 <div className="flex items-center gap-1.5 font-semibold text-text-primary">
-                  <FileLock2 className="h-3.5 w-3.5 text-brand-600" />
+                  <FileLock2 className="h-3.5 w-3.5 text-cyan-400" />
                   SHA-256 Digest
                 </div>
-                <p className="mt-1 break-all font-mono text-[11px] text-text-secondary">
+                <p className="mt-1 break-all font-mono text-[11px] text-cyan-200">
                   {selected.sha256_hash ?? "Not recorded"}
                 </p>
                 <p className="mt-2 text-[11px] text-text-muted">{selected.integrity_disclaimer}</p>

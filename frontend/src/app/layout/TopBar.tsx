@@ -1,316 +1,201 @@
 import {
   Bell,
+  CalendarDays,
   ChevronDown,
+  Command,
   ExternalLink,
-  Layers,
-  LogOut,
   Menu,
   RefreshCw,
-  ScrollText,
   Search,
-  Users,
 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
-import { Button, StatusBadge, type BadgeTone } from "@/design-system/components";
+import { StatusBadge, type BadgeTone } from "@/design-system/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { getApiBaseUrl } from "@/lib/api/client";
 import type { HealthResponse } from "@/lib/api/system";
-
 import { PLATFORM_NAV_ITEMS } from "../navigation";
 
 export interface TopBarProps {
   onOpenMobileMenu: () => void;
   onToggleNotifications: () => void;
+  onOpenCommandPalette: () => void;
   onRefreshHealth: () => void;
   health: HealthResponse | null;
   isLoading: boolean;
   error: string | null;
 }
 
-function resolveConnectivityBadge(
-  health: HealthResponse | null,
-  isLoading: boolean,
-  error: string | null,
-): { label: string; tone: BadgeTone } {
-  if (isLoading && !health) {
-    return { label: "Checking API", tone: "info" };
-  }
-  if (error || !health) {
-    return { label: "API Unreachable", tone: "unhealthy" };
-  }
-  if (health.status === "healthy") {
-    return { label: "Backend Connected", tone: "healthy" };
-  }
-  if (health.status === "degraded") {
-    return { label: "Backend Degraded", tone: "degraded" };
-  }
-  return { label: "Backend Unhealthy", tone: "unhealthy" };
+function connectivity(health: HealthResponse | null, loading: boolean, error: string | null): [string, BadgeTone] {
+  if (loading && !health) return ["Checking", "info"];
+  if (error || !health) return ["Offline", "unhealthy"];
+  if (health.status === "healthy") return ["Connected", "healthy"];
+  if (health.status === "degraded") return ["Degraded", "degraded"];
+  return ["Unavailable", "unhealthy"];
 }
 
-function initialsFromUser(fullName: string | null | undefined, email: string): string {
-  const src = (fullName || email).trim();
-  const parts = src.split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return src.slice(0, 2).toUpperCase();
+function userInitials(name: string | null | undefined, email: string) {
+  const words = (name || email).trim().split(/\s+/);
+  return words.length > 1 ? `${words[0][0]}${words[1][0]}`.toUpperCase() : words[0].slice(0, 2).toUpperCase();
 }
 
-export function TopBar({
-  onOpenMobileMenu,
-  onToggleNotifications,
-  onRefreshHealth,
-  health,
-  isLoading,
-  error,
-}: TopBarProps) {
+export function TopBar(props: TopBarProps) {
   const navigate = useNavigate();
   const { user, workspaces, activeWorkspace, activeRole, selectWorkspace, logout } = useAuth();
-  const badge = resolveConnectivityBadge(health, isLoading, error);
-  const docsUrl = `${getApiBaseUrl()}/docs`;
-  const switchableWorkspaces = workspaces.filter((w) => !w.is_archived);
-
-  const [quickQuery, setQuickQuery] = useState("");
-  const [searchFocused, setSearchFocused] = useState(false);
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const usableWorkspaces = workspaces.filter((workspace) => !workspace.is_archived);
+  const [connection, connectionTone] = connectivity(props.health, props.isLoading, props.error);
 
-  const matchingNavItems = useMemo(() => {
-    const q = quickQuery.trim().toLowerCase();
-    if (!q) return [];
-    return PLATFORM_NAV_ITEMS.filter(
-      (item) =>
-        item.implemented &&
-        (item.label.toLowerCase().includes(q) ||
-          item.summary.toLowerCase().includes(q) ||
-          item.path.toLowerCase().includes(q)),
-    ).slice(0, 5);
-  }, [quickQuery]);
+  const matches = useMemo(() => {
+    const value = query.trim().toLowerCase();
+    if (!value) return [];
+    return PLATFORM_NAV_ITEMS.filter((item) => item.implemented &&
+      (item.label.toLowerCase().includes(value) || item.summary.toLowerCase().includes(value))).slice(0, 5);
+  }, [query]);
+  const searchSuggestionsOpen = focused && matches.length > 0;
 
-  function handleQuickSearchSubmit(e: FormEvent) {
-    e.preventDefault();
-    const q = quickQuery.trim();
-    if (!q) return;
-    if (matchingNavItems.length > 0) {
-      navigate(matchingNavItems[0].path);
-      setQuickQuery("");
-      setSearchFocused(false);
-      return;
-    }
-    if (q.toUpperCase().startsWith("CVE-")) {
-      navigate(`/vulnerabilities?search=${encodeURIComponent(q)}`);
-    } else {
-      navigate(`/attack-paths?search=${encodeURIComponent(q)}`);
-    }
-    setSearchFocused(false);
+  function submitSearch(event: FormEvent) {
+    event.preventDefault();
+    if (matches[0]) navigate(matches[0].path);
+    else if (/^CVE-/i.test(query.trim())) navigate(`/vulnerabilities?search=${encodeURIComponent(query.trim())}`);
+    else if (query.trim()) navigate(`/assets?q=${encodeURIComponent(query.trim())}`);
+    setQuery("");
   }
 
   return (
-    <header className="relative z-30 flex h-15 shrink-0 items-center justify-between gap-3 border-b border-chrome-border bg-chrome-surface px-4 text-chrome-text lg:px-6">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <button
-          type="button"
-          onClick={onOpenMobileMenu}
-          aria-label="Open navigation menu"
-          className="rounded-lg border border-chrome-border bg-chrome-elevated p-1.5 text-chrome-muted hover:text-white lg:hidden"
-        >
-          <Menu className="h-4 w-4" />
-        </button>
+    <header className="sticky top-0 z-30 flex min-h-[68px] w-full items-center gap-3 border-b border-chrome-border bg-chrome-surface/95 px-4 backdrop-blur-md sm:px-6 lg:gap-5 lg:px-8">
+      <button
+        type="button"
+        onClick={props.onOpenMobileMenu}
+        aria-label="Open navigation menu"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-chrome-border text-chrome-text-muted hover:bg-chrome-elevated lg:hidden"
+      >
+        <Menu className="h-4 w-4" />
+      </button>
 
-        {switchableWorkspaces.length > 0 ? (
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="workspace-switcher"
-              className="hidden text-[10px] font-semibold uppercase tracking-wider text-chrome-muted sm:inline"
-            >
-              Workspace
-            </label>
-            <select
-              id="workspace-switcher"
-              aria-label="Active workspace"
-              value={activeWorkspace?.id ?? ""}
-              onChange={(e) => selectWorkspace(e.target.value)}
-              className="max-w-[210px] truncate rounded-lg border border-chrome-border bg-chrome-elevated px-2.5 py-1.5 text-xs font-medium text-white focus:border-chrome-accent focus:outline-none"
-            >
-              {switchableWorkspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name} ({ws.my_role})
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          <span className="text-xs text-chrome-muted">No active workspace</span>
-        )}
-
-        <form
-          onSubmit={handleQuickSearchSubmit}
-          className="relative hidden max-w-xs flex-1 md:block"
-        >
-          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-chrome-muted" />
-          <input
-            type="search"
-            value={quickQuery}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
-            onChange={(e) => setQuickQuery(e.target.value)}
-            placeholder="Jump to page or CVE-..."
-            aria-label="Quick navigation and search"
-            className="h-8 w-full rounded-lg border border-chrome-border bg-chrome-bg/70 pl-8 pr-3 text-xs text-white placeholder:text-chrome-muted focus:border-chrome-accent focus:bg-chrome-bg focus:outline-none"
-          />
-          {searchFocused && matchingNavItems.length > 0 ? (
-            <div className="absolute left-0 right-0 top-9 z-40 rounded-lg border border-border-strong bg-surface p-1 text-text-primary shadow-xl">
-              {matchingNavItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onMouseDown={() => {
-                    navigate(item.path);
-                    setQuickQuery("");
-                    setSearchFocused(false);
-                  }}
-                  className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-elevated"
-                >
-                  <span className="font-medium text-text-primary">{item.label}</span>
-                  <span className="font-mono text-[10px] text-text-muted">{item.path}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </form>
+      <div className="hidden min-w-[205px] shrink-0 items-center gap-2.5 sm:flex">
+        <div className="min-w-0">
+          <div className="font-display text-[15px] font-semibold tracking-tight text-chrome-text">AegisGraph</div>
+          <div className="text-[10px] tracking-wide text-chrome-text-muted">Cybersecurity Intelligence</div>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <StatusBadge label={badge.label} tone={badge.tone} withDot />
+      <form onSubmit={submitSearch} className="relative min-w-[110px] max-w-[500px] flex-1">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-chrome-text-muted" />
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setTimeout(() => setFocused(false), 120)}
+          aria-label="Global search"
+          placeholder="Search assets, vulnerabilities, findings..."
+          className="h-9 w-full rounded-xl border border-chrome-border bg-chrome-bg/80 pl-9 pr-16 text-xs text-chrome-text placeholder:text-chrome-text-muted focus:border-emerald-400/40 focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={props.onOpenCommandPalette}
+          aria-label="Open command palette"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-chrome-border px-1.5 py-0.5 text-[10px] text-chrome-text-muted hover:text-chrome-text"
+        >
+          <span className="inline-flex items-center gap-1"><Command className="h-3 w-3" /> K</span>
+        </button>
+        <div
+          className="aegis-disclosure absolute left-0 right-0 top-11 z-50 rounded-xl border border-chrome-border bg-chrome-elevated p-1.5 shadow-xl"
+          data-open={searchSuggestionsOpen}
+          aria-hidden={!searchSuggestionsOpen}
+        >
+          {matches.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onMouseDown={() => { navigate(item.path); setQuery(""); }}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-chrome-text hover:bg-white/[0.06]"
+            >
+              {item.label}<span className="text-[10px] text-chrome-text-muted">{item.path}</span>
+            </button>
+          ))}
+        </div>
+      </form>
 
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onRefreshHealth}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="hidden 2xl:block"><StatusBadge label={connection} tone={connectionTone} withDot /></div>
+        <button
+          type="button"
+          onClick={props.onRefreshHealth}
           aria-label="Refresh backend connectivity"
           title="Refresh backend health"
-          className="text-chrome-muted hover:bg-chrome-elevated hover:text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-chrome-text-muted hover:bg-chrome-elevated hover:text-chrome-text"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggleNotifications}
-          aria-label="Toggle notifications"
-          title="Notifications"
-          className="relative text-chrome-muted hover:bg-chrome-elevated hover:text-white"
-        >
-          <Bell className="h-3.5 w-3.5" />
-          {error ? (
-            <span
-              className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-status-unhealthy"
-              aria-hidden="true"
-            />
-          ) : null}
-        </Button>
-
+          <RefreshCw className={`h-4 w-4 ${props.isLoading ? "animate-spin" : ""}`} />
+        </button>
+        {usableWorkspaces.length > 0 ? (
+          <label className="hidden min-w-0 items-center gap-2 md:flex">
+            <span className="sr-only">Active workspace</span>
+            <select
+              aria-label="Active workspace"
+              value={activeWorkspace?.id ?? ""}
+              onChange={(event) => selectWorkspace(event.target.value)}
+              className="h-9 max-w-[190px] truncate rounded-xl border border-chrome-border bg-chrome-bg/70 px-2.5 text-xs font-medium text-chrome-text focus:border-emerald-400/40 focus:outline-none"
+            >
+              {usableWorkspaces.map((workspace) => (
+                <option key={workspace.id} value={workspace.id}>{workspace.name} · {workspace.my_role}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <div className="hidden items-center gap-1.5 rounded-xl border border-chrome-border px-2.5 py-2 text-[11px] text-chrome-text-muted xl:flex">
+          <CalendarDays className="h-3.5 w-3.5 text-accent-secondary" />
+          {new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" }).format(new Date())}
+        </div>
         <a
-          href={docsUrl}
+          href={`${getApiBaseUrl()}/docs`}
           target="_blank"
           rel="noreferrer"
-          className="hidden items-center gap-1.5 rounded-lg border border-chrome-border bg-chrome-elevated px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:border-chrome-accent/60 lg:inline-flex"
+          aria-label="Open API documentation"
+          title="API documentation"
+          className="hidden h-9 w-9 items-center justify-center rounded-lg text-chrome-text-muted hover:bg-chrome-elevated hover:text-chrome-text 2xl:flex"
         >
-          <span>OpenAPI</span>
-          <ExternalLink className="h-3 w-3" />
+          <ExternalLink className="h-4 w-4" />
         </a>
-
+        <button
+          type="button"
+          onClick={props.onToggleNotifications}
+          aria-label="Toggle notifications"
+          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-chrome-text-muted hover:bg-chrome-elevated hover:text-chrome-text"
+        >
+          <Bell className="h-4 w-4" />
+          {props.error ? <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-status-unhealthy" /> : null}
+        </button>
         {user ? (
-          <div className="relative flex items-center gap-1.5 border-l border-chrome-border pl-2.5">
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setProfileOpen((prev) => !prev)}
-              aria-expanded={profileOpen}
+              onClick={() => setProfileOpen((current) => !current)}
               aria-label="User profile menu"
-              className="flex items-center gap-2 rounded-lg border border-chrome-border bg-chrome-elevated px-2 py-1 text-left transition-colors hover:border-chrome-accent/60"
+              aria-expanded={profileOpen}
+              title={user.full_name || user.email}
+              className="flex h-9 items-center gap-2 rounded-xl border border-chrome-border bg-chrome-bg/70 px-1.5 pr-2.5 text-chrome-text hover:bg-chrome-elevated"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-chrome-accent/25 font-mono text-[10px] font-semibold text-white">
-                {initialsFromUser(user.full_name, user.email)}
-              </span>
-              <span className="hidden max-w-[130px] truncate text-xs text-chrome-text sm:inline">
-                {user.email}
-              </span>
-              <ChevronDown className="h-3 w-3 text-chrome-muted" />
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-emerald-500/20 text-[10px] font-semibold text-emerald-200">{userInitials(user.full_name, user.email)}</span>
+              <span className="hidden max-w-[110px] truncate text-xs sm:block">{user.full_name || user.email}</span>
+              <ChevronDown className="hidden h-3 w-3 text-chrome-text-muted sm:block" />
             </button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void logout()}
-              aria-label="Sign out"
-              title="Sign out"
-              className="text-chrome-muted hover:bg-chrome-elevated hover:text-white"
+            <div
+              className="aegis-disclosure absolute right-0 top-11 z-50 w-64 rounded-xl border border-chrome-border bg-chrome-elevated p-2 shadow-xl"
+              data-open={profileOpen}
+              aria-hidden={!profileOpen}
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">Sign Out</span>
-            </Button>
-
-            {profileOpen ? (
-              <div
-                role="menu"
-                aria-label="Account menu"
-                className="absolute right-0 top-11 z-50 w-64 rounded-xl border border-border-strong bg-surface p-2 text-text-primary shadow-xl"
-              >
-                <div className="border-b border-border-subtle px-2.5 py-2">
-                  <div className="truncate text-xs font-semibold text-text-primary">
-                    {user.full_name || "AegisGraph Operator"}
-                  </div>
-                  <div className="truncate text-[11px] text-text-muted">{user.email}</div>
-                  {activeWorkspace ? (
-                    <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                      <span className="truncate text-text-secondary">{activeWorkspace.name}</span>
-                      <StatusBadge label={activeRole ?? "member"} tone="info" />
-                    </div>
-                  ) : null}
-                </div>
-                <div className="mt-1 space-y-0.5">
-                  <Link
-                    to="/workspaces"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-text-secondary hover:bg-elevated hover:text-text-primary"
-                  >
-                    <Layers className="h-3.5 w-3.5" />
-                    Manage Workspaces
-                  </Link>
-                  <Link
-                    to="/workspaces/members"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-text-secondary hover:bg-elevated hover:text-text-primary"
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    Members & RBAC
-                  </Link>
-                  <Link
-                    to="/audit-logs"
-                    onClick={() => setProfileOpen(false)}
-                    className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-text-secondary hover:bg-elevated hover:text-text-primary"
-                  >
-                    <ScrollText className="h-3.5 w-3.5" />
-                    Audit Logs
-                  </Link>
-                </div>
-                <div className="mt-1.5 border-t border-border-subtle pt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      void logout();
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-status-unhealthy hover:bg-status-unhealthy/10"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Sign out of session
-                  </button>
-                </div>
+              <div className="border-b border-chrome-border px-2.5 py-2">
+                <div className="truncate text-xs font-semibold text-chrome-text">{user.full_name || "AegisGraph user"}</div>
+                <div className="truncate text-[11px] text-chrome-text-muted">{user.email}</div>
+                <div className="mt-2 truncate text-[10px] text-emerald-200">{activeWorkspace?.name} · {activeRole ?? "member"}</div>
               </div>
-            ) : null}
+              <button type="button" onClick={() => void logout()} className="mt-1 flex w-full items-center rounded-lg px-2.5 py-2 text-left text-xs text-red-300 hover:bg-red-400/10">Sign out</button>
+            </div>
           </div>
         ) : null}
       </div>

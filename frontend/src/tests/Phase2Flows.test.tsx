@@ -164,7 +164,7 @@ describe("Phase 2 Auth, RBAC, Assets, and Audit UI Flows", () => {
     await user.click(screen.getByRole("button", { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("AegisGraph Control Overview")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
     });
 
     // Navigate to Asset Inventory; Viewer sees assets but no Register Asset button
@@ -173,6 +173,12 @@ describe("Phase 2 Auth, RBAC, Assets, and Audit UI Flows", () => {
       expect(screen.getByText("edge-waf-01")).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: /register asset/i })).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox", { name: "Global search" }), "edge-waf-01");
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.getByRole("searchbox", { name: "Search assets" })).toHaveValue("edge-waf-01");
+    });
 
     // Navigate to Audit Logs; Viewer sees restricted access state
     await user.click(screen.getByRole("link", { name: /audit logs/i }));

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   FlaskConical,
   Play,
   RefreshCw,
-  ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
 import {
@@ -20,6 +20,7 @@ import {
 } from "recharts";
 
 import {
+  CHART_THEME,
   Button,
   DataTable,
   EmptyState,
@@ -27,6 +28,7 @@ import {
   LoadingState,
   MetricCard,
   PageHeader,
+  RiskGauge,
   StatusBadge,
   SurfaceCard,
   type DataTableColumn,
@@ -232,7 +234,7 @@ export function SimulationsPage() {
       key: "eliminated",
       header: "Paths Eliminated",
       render: (row) => (
-        <span className="font-mono text-emerald-700">
+        <span className="font-mono text-emerald-400">
           -{row.delta_summary_json?.paths_eliminated_count ?? 0} /{" "}
           {row.delta_summary_json?.baseline_path_count ?? 0}
         </span>
@@ -284,8 +286,8 @@ export function SimulationsPage() {
 
       {error && <ErrorState title="Simulation Workspace Notice" message={error} />}
 
-      <div className="flex items-start gap-3 rounded-lg border border-amber-300/60 bg-amber-50 px-4 py-3 text-xs text-amber-900">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+      <div className="flex items-start gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
         <div>
           <span className="font-semibold">Simulated Counterfactual Boundary:</span> Scenarios mutate
           an isolated in-memory graph copy only. Eliminated paths indicate modeled graph reachability
@@ -312,7 +314,7 @@ export function SimulationsPage() {
             label="Paths Eliminated"
             value={String(selectedRun.delta_summary_json?.paths_eliminated_count ?? 0)}
             detail={`Newly Exposed: ${selectedRun.delta_summary_json?.newly_exposed_paths_count ?? 0}`}
-            icon={<ShieldCheck className="h-4 w-4" />}
+            icon={<CheckCircle2 className="h-4 w-4" />}
           />
           <MetricCard
             label="Cumulative Risk Delta"
@@ -346,7 +348,7 @@ export function SimulationsPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Patch KEV CVEs on Public Gateway"
-                  className="w-full rounded-md border border-border-subtle bg-white px-3 py-2 text-sm text-text-primary focus:border-brand-500 focus:outline-none"
+                  className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                 />
               </div>
 
@@ -357,7 +359,7 @@ export function SimulationsPage() {
                 <select
                   value={scenarioType}
                   onChange={(e) => setScenarioType(e.target.value as SimulationScenarioType)}
-                  className="w-full rounded-md border border-border-subtle bg-white px-3 py-2 text-sm text-text-primary focus:border-brand-500 focus:outline-none"
+                  className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                 >
                   {(Object.keys(SCENARIO_LABELS) as SimulationScenarioType[]).map((key) => (
                     <option key={key} value={key}>
@@ -380,7 +382,7 @@ export function SimulationsPage() {
                         options.vulnerabilities.map((v) => (
                           <label
                             key={v.id}
-                            className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-50"
+                            className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-interactive"
                           >
                             <input
                               type="checkbox"
@@ -469,7 +471,7 @@ export function SimulationsPage() {
                     type="text"
                     value={controlName}
                     onChange={(e) => setControlName(e.target.value)}
-                    className="w-full rounded-md border border-border-subtle bg-white px-3 py-2 text-sm text-text-primary"
+                    className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
                   />
                 </div>
               )}
@@ -511,18 +513,34 @@ export function SimulationsPage() {
                 title={`Comparison: ${selectedRun.name}`}
                 subtitle="Baseline Workspace Posture vs Isolated Counterfactual Projection"
               >
-                <div className="h-60 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={comparisonChartData}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                      <XAxis dataKey="metric" tick={{ fontSize: 12 }} />
-                      <YAxis tick={{ fontSize: 12 }} />
-                      <Tooltip />
-                      <Legend />
-                      <Bar dataKey="Baseline" fill="#F59E0B" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="Simulated" fill="#0D9488" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-center">
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-canvas/70 p-3 sm:col-span-4">
+                    <RiskGauge
+                      score={selectedRun.delta_summary_json?.risk_reduction_pct ?? 0}
+                      label="Risk Reduction"
+                      sublabel={`${selectedRun.delta_summary_json?.paths_eliminated_count ?? 0} path(s) severed`}
+                      size={96}
+                      invertGood
+                    />
+                  </div>
+                  <div className="h-60 w-full sm:col-span-8">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={comparisonChartData}>
+                        <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} vertical={false} />
+                        <XAxis dataKey="metric" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                        <YAxis tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                        <Tooltip
+                          cursor={{ fill: "rgba(34, 211, 238, 0.08)" }}
+                          contentStyle={CHART_THEME.tooltipContentStyle}
+                          labelStyle={CHART_THEME.tooltipLabelStyle}
+                          itemStyle={CHART_THEME.tooltipItemStyle}
+                        />
+                        <Legend wrapperStyle={{ fontSize: "11px", color: "#94A3B8" }} />
+                        <Bar dataKey="Baseline" fill="#F59E0B" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="Simulated" fill="#43c894" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
               </SurfaceCard>
 
@@ -532,7 +550,7 @@ export function SimulationsPage() {
               >
                 <div className="space-y-4">
                   <div>
-                    <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-700">
+                    <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-emerald-400">
                       Eliminated Paths ({selectedRun.delta_summary_json?.paths_eliminated?.length ?? 0})
                     </h4>
                     {(selectedRun.delta_summary_json?.paths_eliminated ?? []).length === 0 ? (
@@ -542,7 +560,7 @@ export function SimulationsPage() {
                         {selectedRun.delta_summary_json?.paths_eliminated?.map((p) => (
                           <div
                             key={p.path_signature}
-                            className="flex items-center justify-between rounded border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs"
+                            className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs"
                           >
                             <span className="font-medium text-text-primary">{p.title}</span>
                             <StatusBadge label={`Was ${p.risk_score_before}`} tone="healthy" />
@@ -554,17 +572,17 @@ export function SimulationsPage() {
 
                   {(selectedRun.delta_summary_json?.paths_reduced_risk ?? []).length > 0 && (
                     <div>
-                      <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-blue-700">
+                      <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-cyan-400">
                         Risk-Reduced Residual Paths
                       </h4>
                       <div className="space-y-1.5">
                         {selectedRun.delta_summary_json?.paths_reduced_risk?.map((p) => (
                           <div
                             key={p.path_signature}
-                            className="flex items-center justify-between rounded border border-blue-200 bg-blue-50/60 px-3 py-1.5 text-xs"
+                            className="flex items-center justify-between rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs"
                           >
-                            <span>{p.title}</span>
-                            <span className="font-mono text-blue-800">
+                            <span className="text-text-primary">{p.title}</span>
+                            <span className="font-mono text-cyan-300">
                               {p.risk_score_before} → {p.risk_score_after} ({p.delta})
                             </span>
                           </div>

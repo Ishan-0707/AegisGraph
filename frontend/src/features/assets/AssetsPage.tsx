@@ -1,6 +1,6 @@
-import { Archive, Boxes, Edit3, Plus, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, Archive, Boxes, Edit3, Plus, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import {
   Button,
@@ -38,12 +38,14 @@ function criticalityTone(c: AssetCriticality): BadgeTone {
 
 export function AssetsPage() {
   const { activeWorkspace, activeRole, refreshWorkspaces } = useAuth();
+  const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get("q") ?? "";
 
   const [data, setData] = useState<AssetListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(urlSearch);
   const [assetType, setAssetType] = useState<AssetType | "">("");
   const [environment, setEnvironment] = useState<AssetEnvironment | "">("");
   const [criticality, setCriticality] = useState<AssetCriticality | "">("");
@@ -53,6 +55,11 @@ export function AssetsPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Asset | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSearch(urlSearch);
+    setPage(1);
+  }, [urlSearch]);
 
   const canWrite = activeRole === "owner" || activeRole === "admin" || activeRole === "analyst";
 
@@ -210,7 +217,7 @@ export function AssetsPage() {
     <div>
       <PageHeader
         title="Asset Inventory"
-        description={`Manually registered security assets in ${activeWorkspace.name}. Automated scanner discovery begins in Phase 3.`}
+        description={`Manually registered security assets in ${activeWorkspace.name}.`}
         breadcrumbs={[
           { label: "AegisGraph", to: "/" },
           { label: "Asset Inventory" },
@@ -252,7 +259,7 @@ export function AssetsPage() {
           statusLabel={(summary?.by_criticality?.critical ?? 0) > 0 ? "critical" : "none"}
           statusTone={(summary?.by_criticality?.critical ?? 0) > 0 ? "critical" : "neutral"}
           detail={`${summary?.by_criticality?.high ?? 0} high criticality`}
-          icon={<ShieldAlert className="h-4 w-4" />}
+          icon={<AlertTriangle className="h-4 w-4" />}
         />
         <MetricCard
           label="Production Assets"

@@ -17,9 +17,305 @@
   * {
     border-color: var(--border-subtle);
   }
+
+  h1,
+  h2,
+  h3 {
+    font-family: "Manrope", Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Shared dark graphite form defaults */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    background-color: var(--bg-elevated);
+    color: var(--text-primary);
+    border-color: var(--border-subtle);
+    color-scheme: dark;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--text-muted);
+  }
+
+  option {
+    background-color: #17211d;
+    color: #e8eee9;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select {
+    transition-property: color, background-color, border-color, box-shadow, opacity, transform;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--motion-easing);
+  }
+}
+.aegis-grid-backdrop {
+  background:
+    radial-gradient(ellipse at 74% 0%, rgba(35, 91, 67, 0.11), transparent 38%),
+    var(--bg-canvas);
+}
+.aegis-panel {
+  background: linear-gradient(145deg, rgba(20, 31, 26, 0.96), rgba(15, 23, 19, 0.98));
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.13);
 }
 
-/* Subtle custom scrollbar */
+.aegis-page-transition {
+  animation: aegis-page-enter var(--motion-enter) var(--motion-easing) both;
+}
+
+.aegis-button {
+  transition:
+    color var(--motion-fast) var(--motion-easing),
+    background-color var(--motion-fast) var(--motion-easing),
+    border-color var(--motion-fast) var(--motion-easing),
+    box-shadow var(--motion-fast) var(--motion-easing),
+    opacity var(--motion-fast) var(--motion-easing),
+    transform var(--motion-fast) var(--motion-easing);
+}
+
+.aegis-button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.aegis-status-badge {
+  transition:
+    color var(--motion-fast) var(--motion-easing),
+    background-color var(--motion-fast) var(--motion-easing),
+    border-color var(--motion-fast) var(--motion-easing);
+}
+
+.aegis-tab {
+  transition:
+    color var(--motion-fast) var(--motion-easing),
+    background-color var(--motion-fast) var(--motion-easing),
+    border-color var(--motion-fast) var(--motion-easing),
+    box-shadow var(--motion-fast) var(--motion-easing);
+}
+
+.aegis-stagger-enter {
+  animation: aegis-soft-enter var(--motion-enter) var(--motion-easing) both;
+}
+
+.aegis-interactive-card {
+  transition:
+    transform var(--motion-base) var(--motion-easing),
+    border-color var(--motion-base) var(--motion-easing),
+    box-shadow var(--motion-base) var(--motion-easing),
+    background-color var(--motion-base) var(--motion-easing);
+}
+
+.aegis-interactive-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(67, 200, 148, 0.28);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16), 0 0 18px -12px rgba(67, 200, 148, 0.42);
+}
+
+.aegis-nav-indicator {
+  transform: scaleY(0);
+  opacity: 0;
+  transition:
+    transform var(--motion-base) var(--motion-easing),
+    opacity var(--motion-fast) var(--motion-easing);
+}
+
+.aegis-nav-indicator.is-active {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+.aegis-nav-link {
+  transition:
+    color var(--motion-fast) var(--motion-easing),
+    background-color var(--motion-fast) var(--motion-easing),
+    box-shadow var(--motion-fast) var(--motion-easing),
+    transform var(--motion-fast) var(--motion-easing);
+}
+
+.aegis-nav-link:hover {
+  transform: translateY(-1px);
+}
+
+.aegis-tooltip {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-4px);
+  transition:
+    opacity var(--motion-fast) var(--motion-easing),
+    transform var(--motion-fast) var(--motion-easing),
+    visibility 0s linear var(--motion-fast);
+}
+
+.group:hover .aegis-tooltip,
+.group:focus-visible .aegis-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+  transition-delay: 0s;
+}
+
+.aegis-mobile-nav {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-base) var(--motion-easing),
+    visibility 0s linear var(--motion-base);
+}
+
+.aegis-mobile-nav[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.aegis-mobile-nav-panel {
+  transform: translateX(-8px);
+  transition: transform var(--motion-base) var(--motion-easing);
+}
+
+.aegis-mobile-nav[data-open="true"] .aegis-mobile-nav-panel {
+  transform: translateX(0);
+}
+
+.aegis-disclosure,
+.aegis-drawer {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-6px) scale(0.985);
+  transition:
+    opacity var(--motion-base) var(--motion-easing),
+    transform var(--motion-base) var(--motion-easing),
+    visibility 0s linear var(--motion-base);
+}
+
+.aegis-disclosure[data-open="true"],
+.aegis-drawer[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition-delay: 0s;
+}
+
+.aegis-drawer {
+  transform: translateX(10px);
+}
+
+.aegis-drawer[data-open="true"] {
+  transform: translateX(0);
+}
+
+.aegis-command-overlay {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--motion-base) var(--motion-easing),
+    visibility 0s linear var(--motion-base);
+}
+
+.aegis-command-overlay[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+
+.aegis-command-panel {
+  transform: translateY(-8px) scale(0.99);
+  transition: transform var(--motion-base) var(--motion-easing);
+}
+
+.aegis-command-overlay[data-open="true"] .aegis-command-panel {
+  transform: translateY(0) scale(1);
+}
+
+.aegis-timeline-line {
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: aegis-line-reveal var(--motion-enter) var(--motion-easing) both;
+}
+
+.aegis-feedback-enter,
+[role="dialog"]:not(.aegis-command-overlay):not(.aegis-drawer) {
+  animation: aegis-soft-enter var(--motion-enter) var(--motion-easing) both;
+}
+
+.aegis-skeleton {
+  background:
+    linear-gradient(90deg, transparent, rgba(183, 197, 187, 0.08), transparent),
+    rgba(183, 197, 187, 0.08);
+  background-size: 220% 100%;
+  animation: aegis-skeleton-shimmer 1.7s ease-in-out infinite;
+}
+
+.aegis-critical-pulse {
+  animation: aegis-critical-pulse 2.8s ease-in-out infinite;
+}
+
+@keyframes aegis-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes aegis-soft-enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes aegis-line-reveal {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes aegis-skeleton-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
+
+@keyframes aegis-critical-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.58;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Precision obsidian scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -30,6 +326,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: rgba(124, 142, 166, 0.28);
   border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(67, 200, 148, 0.42);
 }

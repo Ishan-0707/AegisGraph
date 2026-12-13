@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/app/App";
+import { PLATFORM_NAV_ITEMS } from "@/app/navigation";
 import type { HealthResponse, SystemInfoResponse } from "@/lib/api/system";
 
 const MOCK_HEALTH: HealthResponse = {
@@ -172,19 +173,70 @@ describe("AegisGraph App Foundation & Auth Guard", () => {
     });
   });
 
-  it("renders Control Overview with live backend health and no theme switcher", async () => {
+  it("renders the security overview with unavailable source notice and no theme switcher", async () => {
+    const fetchMock = mockAuthenticatedSession();
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(screen.getByText(/Some activity sources could not be loaded/)).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "Refresh data" })).toBeInTheDocument();
+    const healthRequestCount = fetchMock.mock.calls.filter(([input]) =>
+      String(input).endsWith("/api/v1/health"),
+    ).length;
+    await user.click(screen.getByRole("button", { name: "Refresh backend connectivity" }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/api/v1/health")).length,
+      ).toBeGreaterThan(healthRequestCount);
+    });
+    expect(screen.getByText("Cybersecurity Intelligence")).toBeInTheDocument();
+    expect(document.querySelector('header [data-testid="aegis-brand-mark"]')).toBeNull();
+    expect(screen.queryByRole("button", { name: /theme|light/i })).not.toBeInTheDocument();
+  });
+
+  it("shows one-word sidebar labels with distinct icons and existing route targets", async () => {
     mockAuthenticatedSession();
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("AegisGraph Control Overview")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
     });
-    await waitFor(() => {
-      expect(screen.getByText("Backend Connected")).toBeInTheDocument();
-    });
-    expect(screen.getByText("pgvector v1.0.0")).toBeInTheDocument();
-    expect(screen.getByText("Authentication, Workspaces & Asset Management")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /theme|light/i })).not.toBeInTheDocument();
+
+    const expectedSidebarLabels = [
+      ["Overview", "Overview", "/"],
+      ["System", "System & Runtime", "/system/health"],
+      ["Hardening", "Platform Hardening", "/system/hardening"],
+      ["Assets", "Asset Inventory", "/assets"],
+      ["Workspaces", "Workspaces", "/workspaces"],
+      ["Members", "Members & RBAC", "/workspaces/members"],
+      ["Settings", "Workspace Settings", "/workspaces/settings"],
+      ["Audit", "Audit Logs", "/audit-logs"],
+      ["Scans", "Security Scans", "/scans"],
+      ["Findings", "Security Findings", "/findings"],
+      ["Vulnerabilities", "Vulnerability Intel", "/vulnerabilities"],
+      ["Graph", "Security Graph", "/graph"],
+      ["Attacks", "Attack Paths", "/attack-paths"],
+      ["Threats", "Threat Correlation", "/intelligence"],
+      ["Analytics", "ML Threat Analytics", "/ml-analytics"],
+      ["Analyst", "AI Security Analyst", "/analyst"],
+      ["Simulator", "What-If Simulator", "/simulations"],
+      ["Investigations", "Investigations", "/investigations"],
+      ["Evidence", "Evidence Vault", "/evidence"],
+      ["Reports", "Security Reports", "/reports"],
+    ] as const;
+
+    expect(new Set(PLATFORM_NAV_ITEMS.map((item) => item.icon)).size).toBe(PLATFORM_NAV_ITEMS.length);
+    for (const [label, fullLabel, route] of expectedSidebarLabels) {
+      const links = screen.getAllByRole("link", { name: new RegExp(`^${fullLabel}$`, "i") });
+      expect(
+        links.some((link) => link.getAttribute("href") === route && link.textContent?.trim() === label),
+      ).toBe(true);
+    }
   });
 
   it("renders error state and unreachable indicator when backend health fails", async () => {
@@ -192,22 +244,22 @@ describe("AegisGraph App Foundation & Auth Guard", () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Backend Health Check Failed")).toBeInTheDocument();
+      expect(screen.getByText("Platform health unavailable")).toBeInTheDocument();
     });
-    expect(screen.getByText("API Unreachable")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("ECONNREFUSED");
   });
 
-  it("navigates to future phase placeholder without fabricating data", async () => {
+  it("navigates to unavailable capability placeholder without fabricating data", async () => {
     mockAuthenticatedSession();
     const user = userEvent.setup();
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByText("Backend Connected")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole("link", { name: /platform hardening/i }));
-    expect(screen.getByText("Platform Hardening Is Not Yet Implemented")).toBeInTheDocument();
-    expect(screen.getByText("Scheduled · Phase 10")).toBeInTheDocument();
+    expect(screen.getByText("Platform Hardening Is Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
   });
 });

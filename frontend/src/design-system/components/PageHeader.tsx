@@ -23,10 +23,12 @@ export function PageHeader({
       <div className="space-y-1.5">
         {breadcrumbs && breadcrumbs.length > 0 ? <Breadcrumbs items={breadcrumbs} /> : null}
         <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-          <h1 className="text-2xl font-semibold tracking-tight text-text-primary">{title}</h1>
-          {badge ? <StatusBadge label={badge.label} tone={badge.tone ?? "info"} /> : null}
+          <h1 className="font-display text-[28px] font-bold leading-tight tracking-[-0.02em] text-text-primary">
+            {title}
+          </h1>
+          {badge ? <StatusBadge label={badge.label} tone={badge.tone ?? "info"} withDot /> : null}
         </div>
-        <p className="max-w-3xl text-xs leading-relaxed text-text-secondary">{description}</p>
+        <p className="max-w-3xl text-xs leading-relaxed text-text-muted">{description}</p>
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </header>

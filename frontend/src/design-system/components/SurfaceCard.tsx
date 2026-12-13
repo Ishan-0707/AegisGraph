@@ -24,7 +24,7 @@ export function SurfaceCard({
   return (
     <section
       className={cn(
-        "rounded-xl border border-border-subtle bg-surface shadow-[0_1px_3px_rgba(15,23,42,0.05)] transition-shadow",
+        "aegis-panel rounded-lg border border-border-subtle transition-colors",
         className,
       )}
     >
@@ -32,13 +32,13 @@ export function SurfaceCard({
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {icon ? (
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-elevated text-text-secondary">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-elevated text-accent-primary">
                 {icon}
               </span>
             ) : null}
             <div className="min-w-0">
               {title ? (
-                <h2 className="truncate text-sm font-semibold tracking-tight text-text-primary">
+                <h2 className="truncate font-display text-sm font-semibold tracking-tight text-text-primary">
                   {title}
                 </h2>
               ) : null}

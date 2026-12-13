@@ -4,8 +4,8 @@ import {
   Bot,
   Link2,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
+  Workflow,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -221,7 +221,7 @@ export function ThreatIntelligencePage() {
         title="Threat Intelligence Correlation"
         description="Cross-signal correlation linking NVD, CISA KEV, FIRST EPSS, and MITRE ATT&CK with workspace vulnerabilities, ML detections, and attack paths."
         breadcrumbs={[{ label: "AegisGraph" }, { label: "Threat Correlation" }]}
-        badge={{ label: "Phase 8 · Correlation Engine", tone: "info" }}
+        badge={{ label: "Correlation Engine", tone: "info" }}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -261,7 +261,7 @@ export function ThreatIntelligencePage() {
 
       {overview?.latest_sync_run && overview.latest_sync_run.stale_warnings.length > 0 && (
         <div className="flex items-start gap-3 rounded-xl border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3.5 text-xs text-text-primary">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <div>
             <p className="font-semibold">Intelligence Freshness & Feed Notices</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-4 text-text-secondary">
@@ -281,7 +281,7 @@ export function ThreatIntelligencePage() {
           statusTone={(overview?.critical_or_high_count ?? 0) > 0 ? "high" : "healthy"}
           accent="critical"
           detail={`${overview?.critical_or_high_count ?? 0} critical/high priority`}
-          icon={<ShieldAlert className="h-4 w-4" />}
+          icon={<Workflow className="h-4 w-4" />}
         />
         <MetricCard
           label="Verified vs Inferred"
@@ -423,7 +423,7 @@ export function ThreatIntelligencePage() {
                   {selected.vulnerability_id && (
                     <Link
                       to={`/vulnerabilities/${selected.vulnerability_id}`}
-                      className="rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-2.5 py-1 font-medium text-[#B45309]"
+                      className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-medium text-amber-300 hover:border-amber-400"
                     >
                       Inspect Vulnerability →
                     </Link>

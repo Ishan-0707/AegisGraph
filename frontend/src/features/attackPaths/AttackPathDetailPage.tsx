@@ -21,6 +21,7 @@ import {
 } from "recharts";
 
 import {
+  CHART_THEME,
   Button,
   DataTable,
   EmptyState,
@@ -251,7 +252,7 @@ export function AttackPathDetailPage() {
 
       {/* Disclaimer */}
       <div className="flex items-start gap-2.5 rounded-xl border border-border-strong bg-surface px-4 py-3 text-xs text-text-secondary">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
         <div>
           <strong className="text-text-primary">Score Methodology ({detail.methodology_version}): </strong>
           {String(detail.score_breakdown_json.score_disclaimer ?? "")}
@@ -294,8 +295,8 @@ export function AttackPathDetailPage() {
         subtitle="Entry point through intermediate hops to target crown jewel"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div className="rounded-lg border-2 border-[#38BDF8] bg-[#0B111E] px-3 py-2 text-xs text-white">
-            <div className="font-mono text-[10px] uppercase text-[#38BDF8]">Entry Point</div>
+          <div className="rounded-lg border-2 border-[#70b998] bg-[#101815] px-3 py-2 text-xs text-white">
+            <div className="font-mono text-[10px] uppercase text-[#70b998]">Entry Point</div>
             <div className="font-semibold">{detail.entry_display_name}</div>
           </div>
           {detail.steps.map((step) => (
@@ -309,7 +310,7 @@ export function AttackPathDetailPage() {
               <div
                 className={`rounded-lg border px-3 py-2 text-xs ${
                   step.target_node_id === detail.target_node_id
-                    ? "border-2 border-[#F43F5E] bg-[#0B111E] text-white"
+                    ? "border-2 border-[#c5a96f] bg-[#101815] text-white"
                     : "border-border-strong bg-elevated text-text-primary"
                 }`}
               >
@@ -335,11 +336,16 @@ export function AttackPathDetailPage() {
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={breakdownData} layout="vertical" margin={{ left: 24 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                <XAxis type="number" domain={[0, 35]} stroke="#64748B" fontSize={11} />
-                <YAxis type="category" dataKey="factor" width={140} stroke="#334155" fontSize={11} />
-                <Tooltip />
-                <Bar dataKey="score" fill="#2563EB" radius={[0, 6, 6, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} horizontal={false} />
+                <XAxis type="number" domain={[0, 35]} tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                <YAxis type="category" dataKey="factor" width={140} tick={{ fill: "#b7c5bb", fontSize: 11 }} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                <Tooltip
+                  cursor={{ fill: "rgba(67, 200, 148, 0.08)" }}
+                  contentStyle={CHART_THEME.tooltipContentStyle}
+                  labelStyle={CHART_THEME.tooltipLabelStyle}
+                  itemStyle={CHART_THEME.tooltipItemStyle}
+                />
+                <Bar dataKey="score" fill="#43c894" radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

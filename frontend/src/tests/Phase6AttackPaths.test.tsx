@@ -432,8 +432,8 @@ describe("Phase 6B Attack Path Explorer, Dashboard, Detail & Modernized Shell", 
     });
     await waitFor(() => {
       expect(screen.getAllByText("public-edge-api -> core-customer-db (2 hops)").length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText("Internet ingress reaches Log4j parser.")).toBeInTheDocument();
     });
-    expect(screen.getByText("Internet ingress reaches Log4j parser.")).toBeInTheDocument();
 
     // Switch to Risk Dashboard & Chokepoints tab
     await user.click(screen.getByRole("tab", { name: /risk dashboard & chokepoints/i }));

@@ -9,19 +9,19 @@ export type MetricAccent = "neutral" | "primary" | "teal" | "amber" | "critical"
 const ACCENT_BAR: Record<MetricAccent, string> = {
   neutral: "bg-border-strong",
   primary: "bg-accent-primary",
-  teal: "bg-[#14B8A6]",
-  amber: "bg-[#F59E0B]",
+  teal: "bg-[#43C894]",
+  amber: "bg-[#C5A96F]",
   critical: "bg-severity-critical",
   healthy: "bg-status-healthy",
 };
 
 const ICON_BG: Record<MetricAccent, string> = {
   neutral: "bg-elevated text-text-secondary border-border-subtle",
-  primary: "bg-accent-primary/10 text-accent-primary border-accent-primary/20",
-  teal: "bg-[#14B8A6]/10 text-[#0F766E] border-[#14B8A6]/25",
-  amber: "bg-[#F59E0B]/10 text-[#B45309] border-[#F59E0B]/25",
-  critical: "bg-severity-critical/10 text-severity-critical border-severity-critical/25",
-  healthy: "bg-status-healthy/10 text-status-healthy border-status-healthy/25",
+  primary: "bg-accent-primary/12 text-accent-primary border-accent-primary/30",
+  teal: "bg-[#43C894]/12 text-[#8DDBB5] border-[#43C894]/30",
+  amber: "bg-[#C5A96F]/12 text-[#E0CA9A] border-[#C5A96F]/30",
+  critical: "bg-severity-critical/12 text-severity-critical border-severity-critical/30",
+  healthy: "bg-status-healthy/12 text-status-healthy border-status-healthy/30",
 };
 
 export interface MetricCardProps {
@@ -48,13 +48,13 @@ export function MetricCard({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_rgba(15,23,42,0.05)] transition-all hover:border-border-strong hover:shadow-md",
+        "aegis-panel relative overflow-hidden rounded-xl border border-border-subtle p-4 transition-all duration-150 hover:border-border-strong",
         className,
       )}
     >
       <div className={cn("absolute inset-x-0 top-0 h-0.5", ACCENT_BAR[accent])} aria-hidden="true" />
       <div className="flex items-start justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted">
           {label}
         </span>
         {icon ? (
@@ -76,7 +76,7 @@ export function MetricCard({
           <StatusBadge label={statusLabel} tone={statusTone} withDot />
         ) : null}
       </div>
-      {detail ? <p className="mt-2 text-xs leading-relaxed text-text-secondary">{detail}</p> : null}
+      {detail ? <p className="mt-2 text-xs leading-relaxed text-text-muted">{detail}</p> : null}
     </div>
   );
 }

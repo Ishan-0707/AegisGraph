@@ -9,26 +9,27 @@ import {
 
 import type { AttackPathStep } from "@/lib/api/attackPaths";
 import type { GraphEdge, GraphNode } from "@/lib/api/graph";
+import { useReducedMotion } from "@/design-system/motion";
 
 const ENTITY_COLORS: Record<string, string> = {
-  asset: "#14B8A6",
-  repository: "#14B8A6",
-  sensitive_resource: "#14B8A6",
-  software_package: "#06B6D4",
-  vulnerability: "#F59E0B",
-  finding: "#F59E0B",
-  detection: "#F59E0B",
-  network_address: "#A855F7",
-  user: "#F8FAFC",
-  identity: "#E2E8F0",
-  workspace: "#3B82F6",
+  asset: "#4bc696",
+  repository: "#69c69d",
+  sensitive_resource: "#c5a96f",
+  software_package: "#80b69d",
+  vulnerability: "#d89c61",
+  finding: "#c5a96f",
+  detection: "#df7068",
+  network_address: "#7d9ca0",
+  user: "#d0ddd4",
+  identity: "#b9c9bf",
+  workspace: "#70b998",
 };
 
 const RISK_HIGHLIGHT_COLORS: Record<string, string> = {
-  critical: "#EF4444",
-  high: "#F97316",
-  medium: "#F59E0B",
-  low: "#3B82F6",
+  critical: "#e16f67",
+  high: "#d89c61",
+  medium: "#d3b36e",
+  low: "#70b998",
 };
 
 export interface AttackPathCanvasHandle {
@@ -78,6 +79,7 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const cyRef = useRef<cytoscape.Core | null>(null);
+    const prefersReducedMotion = useReducedMotion();
 
     const activeChainIds = useMemo(() => {
       const nodeIds = new Set<string>();
@@ -94,7 +96,7 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
 
     const elements = useMemo(() => {
       const hasHighlight = highlightedSteps.length > 0;
-      const highlightColor = RISK_HIGHLIGHT_COLORS[highlightedRiskLevel] ?? "#3B82F6";
+      const highlightColor = RISK_HIGHLIGHT_COLORS[highlightedRiskLevel] ?? "#70b998";
 
       const nodeMap = new Map(nodes.map((n) => [n.id, n]));
       // Ensure every node referenced in highlightedSteps appears even if visualization capped
@@ -242,18 +244,20 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
             style: {
               "background-color": "data(color)",
               label: "data(label)",
-              color: "#E2E8F0",
+              color: "#e8eee9",
               "font-size": "10px",
               "font-family": "Inter, system-ui, sans-serif",
               "text-valign": "bottom",
               "text-margin-y": 6,
-              "text-background-color": "#0B111E",
-              "text-background-opacity": 0.85,
-              "text-background-padding": "2px",
+              "text-background-color": "#101815",
+              "text-background-opacity": 0.94,
+              "text-background-padding": "3px",
               width: 28,
               height: 28,
               "border-width": 2,
-              "border-color": "#1E293B",
+              "border-color": "#62736a",
+              "transition-property": "opacity, border-color, border-width, width, height",
+              "transition-duration": prefersReducedMotion ? 0 : 180,
             },
           },
           {
@@ -263,7 +267,7 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
               width: 34,
               height: 34,
               "border-width": 3,
-              "border-color": "#38BDF8",
+              "border-color": "#70b998",
             },
           },
           {
@@ -273,7 +277,7 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
               width: 38,
               height: 38,
               "border-width": 3,
-              "border-color": "#F43F5E",
+              "border-color": "#c5a96f",
             },
           },
           {
@@ -286,23 +290,25 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
             selector: "node:selected",
             style: {
               "border-width": 4,
-              "border-color": "#3B82F6",
+              "border-color": "#43c894",
             },
           },
           {
             selector: "edge",
             style: {
               width: 1.75,
-              "line-color": "#475569",
-              "target-arrow-color": "#475569",
+              "line-color": "#62736a",
+              "target-arrow-color": "#62736a",
               "target-arrow-shape": "triangle",
               "curve-style": "bezier",
               label: "data(label)",
               "font-size": "8px",
-              color: "#94A3B8",
+              color: "#9eada3",
               "text-rotation": "autorotate",
-              "text-background-color": "#0B111E",
-              "text-background-opacity": 0.8,
+              "text-background-color": "#101815",
+              "text-background-opacity": 0.94,
+              "transition-property": "opacity, line-color, width",
+              "transition-duration": prefersReducedMotion ? 0 : 180,
             },
           },
           {
@@ -353,7 +359,7 @@ export const AttackPathCanvas = forwardRef<AttackPathCanvasHandle, AttackPathCan
         cy.destroy();
         cyRef.current = null;
       };
-    }, [elements, highlightedSteps, onSelectNode, onSelectStep]);
+    }, [elements, highlightedSteps, onSelectNode, onSelectStep, prefersReducedMotion]);
 
     useEffect(() => {
       const cy = cyRef.current;

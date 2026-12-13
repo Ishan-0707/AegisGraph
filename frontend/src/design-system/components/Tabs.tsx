@@ -21,7 +21,7 @@ export function Tabs({ tabs, activeTab, onChange, className }: TabsProps) {
     <div
       role="tablist"
       className={cn(
-        "inline-flex flex-wrap items-center gap-1 rounded-xl border border-border-subtle bg-elevated p-1",
+        "inline-flex flex-wrap items-center gap-1 rounded-xl border border-border-subtle bg-elevated/80 p-1",
         className,
       )}
     >
@@ -35,10 +35,10 @@ export function Tabs({ tabs, activeTab, onChange, className }: TabsProps) {
             aria-selected={selected}
             onClick={() => onChange(tab.id)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-all",
+              "aegis-tab inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium",
               selected
-                ? "bg-surface text-text-primary shadow-sm ring-1 ring-border-subtle"
-                : "text-text-secondary hover:bg-surface/60 hover:text-text-primary",
+                ? "border border-accent-primary/35 bg-interactive text-white shadow-[0_0_16px_-6px_rgba(34,211,238,0.45)]"
+                : "border border-transparent text-text-muted hover:bg-surface/80 hover:text-text-primary",
             )}
           >
             {tab.icon}
@@ -46,10 +46,10 @@ export function Tabs({ tabs, activeTab, onChange, className }: TabsProps) {
             {typeof tab.count === "number" ? (
               <span
                 className={cn(
-                  "rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
+                  "rounded-md px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
                   selected
-                    ? "bg-accent-primary/12 text-accent-primary"
-                    : "bg-border-subtle/70 text-text-muted",
+                    ? "bg-accent-primary/20 text-cyan-300"
+                    : "bg-surface text-text-muted",
                 )}
               >
                 {tab.count}

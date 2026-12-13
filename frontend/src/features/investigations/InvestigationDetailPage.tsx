@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Bot, Link2, MessageSquarePlus, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, Link2, MessageSquarePlus, Save, Trash2 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 
 import {
@@ -241,7 +241,7 @@ export function InvestigationDetailPage() {
               </div>
               {canManage && (
                 <Button type="submit" size="sm" disabled={busy}>
-                  <ShieldCheck className="mr-1.5 h-3.5 w-3.5" /> Save Case State
+                  <Save className="mr-1.5 h-3.5 w-3.5" /> Save Case State
                 </Button>
               )}
             </form>
@@ -277,7 +277,7 @@ export function InvestigationDetailPage() {
                       <button
                         type="button"
                         onClick={() => void handleUnlink(lnk.id)}
-                        className="text-text-muted hover:text-red-600"
+                        className="text-text-muted hover:text-rose-400"
                         title="Unlink reference"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -299,7 +299,7 @@ export function InvestigationDetailPage() {
                         setLinkType(e.target.value as LinkEntityType);
                         setLinkEntityId("");
                       }}
-                      className="rounded-md border border-border-subtle px-2 py-1.5 text-xs"
+                      className="rounded-md border border-border-subtle bg-elevated px-2 py-1.5 text-xs text-text-primary focus:border-accent-primary focus:outline-none"
                     >
                       <option value="vulnerability">Vulnerability</option>
                       <option value="asset">Asset</option>
@@ -312,7 +312,7 @@ export function InvestigationDetailPage() {
                     <select
                       value={linkEntityId}
                       onChange={(e) => setLinkEntityId(e.target.value)}
-                      className="rounded-md border border-border-subtle px-2 py-1.5 text-xs"
+                      className="rounded-md border border-border-subtle bg-elevated px-2 py-1.5 text-xs text-text-primary focus:border-accent-primary focus:outline-none"
                     >
                       <option value="">Select record...</option>
                       {candidateOptions.map((c) => (
@@ -344,7 +344,7 @@ export function InvestigationDetailPage() {
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
                 placeholder="Record analyst finding or containment observation..."
-                className="flex-1 rounded-md border border-border-subtle px-3 py-2 text-sm"
+                className="flex-1 rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary focus:border-accent-primary focus:outline-none"
               />
               <Button type="submit" size="sm" disabled={busy || noteInput.trim().length < 2}>
                 <MessageSquarePlus className="mr-1.5 h-3.5 w-3.5" />
@@ -357,10 +357,10 @@ export function InvestigationDetailPage() {
             {detail.activities.map((act) => (
               <div
                 key={act.id}
-                className="rounded-md border border-border-subtle bg-slate-50/60 p-3 text-xs"
+                className="rounded-lg border border-border-subtle bg-elevated/70 p-3 text-xs"
               >
                 <div className="flex items-center justify-between text-text-muted">
-                  <span className="font-mono font-semibold uppercase text-brand-700">
+                  <span className="font-mono font-semibold uppercase text-cyan-400">
                     {act.activity_type}
                   </span>
                   <span>

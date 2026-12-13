@@ -1,157 +1,117 @@
-import { ChevronLeft, ChevronRight, Shield, X } from "lucide-react";
+import { LogOut, Settings, X } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
+import { BrandMark } from "@/design-system/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import { cn } from "@/lib/utils";
 
-import { PLATFORM_NAV_ITEMS, type NavItem } from "../navigation";
-
-const GROUPS: NavItem["group"][] = ["Platform", "Workspace", "Intelligence", "Operations"];
+import { PLATFORM_NAV_ITEMS } from "../navigation";
 
 export interface SidebarProps {
-  collapsed: boolean;
   mobileOpen: boolean;
-  onToggleCollapse: () => void;
   onCloseMobile: () => void;
 }
 
-export function Sidebar({
-  collapsed,
-  mobileOpen,
-  onToggleCollapse,
-  onCloseMobile,
-}: SidebarProps) {
-  const { activeWorkspace, activeRole } = useAuth();
+export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
+  const { logout } = useAuth();
 
-  const renderNavContent = (isCompact: boolean) => (
+  const rail = (
     <div className="flex h-full flex-col bg-chrome-bg text-chrome-text">
-      <div className="flex h-15 items-center justify-between border-b border-chrome-border px-3.5 py-2.5">
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-chrome-accent/50 bg-chrome-accent/15 text-chrome-accent shadow-xs">
-            <Shield className="h-4 w-4" />
-          </div>
-          {!isCompact ? (
-            <div className="min-w-0">
-              <div className="truncate text-sm font-semibold tracking-tight text-white">
-                AegisGraph
-              </div>
-              <div className="truncate font-mono text-[10px] uppercase tracking-wider text-chrome-muted">
-                Phase 6 · v0.1
-              </div>
-            </div>
-          ) : null}
+      <div className="flex h-[68px] w-full shrink-0 items-center justify-center border-b border-chrome-border">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-300/20 bg-emerald-400/10 text-accent-primary">
+          <BrandMark className="h-6 w-6" />
         </div>
         <button
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="rounded-md p-1 text-chrome-muted hover:bg-chrome-elevated hover:text-chrome-text lg:hidden"
+          className="absolute right-3 top-4 rounded-md bg-chrome-elevated p-1.5 lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <nav aria-label="Primary navigation" className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-        {GROUPS.map((group) => {
-          const items = PLATFORM_NAV_ITEMS.filter((item) => item.group === group);
+      <nav aria-label="Primary navigation" className="min-h-0 w-full flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        {PLATFORM_NAV_ITEMS.map((item, index) => {
+          const Icon = item.icon;
+          const groupStart = index === 0 || PLATFORM_NAV_ITEMS[index - 1].group !== item.group;
           return (
-            <div key={group}>
-              {!isCompact ? (
-                <div className="mb-1.5 flex items-center gap-2 px-2.5">
-                  <span className="text-[10px] font-semibold uppercase tracking-widest text-chrome-muted/85">
-                    {group}
-                  </span>
-                  <span className="h-px flex-1 bg-chrome-border/70" aria-hidden="true" />
+            <div
+              key={item.id}
+              className={groupStart && index > 0 ? "mt-3 border-t border-chrome-border pt-3" : ""}
+            >
+              {groupStart ? (
+                <div className="px-3 pb-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-chrome-text-muted/70">
+                  {item.group}
                 </div>
               ) : null}
-              <ul className="space-y-0.5">
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <li key={item.id}>
-                      <NavLink
-                        to={item.path}
-                        end={item.path === "/"}
-                        onClick={onCloseMobile}
-                        title={isCompact ? item.label : undefined}
-                        className={({ isActive }) =>
-                          cn(
-                            "group relative flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-all",
-                            isActive
-                              ? "border border-chrome-accent/45 bg-chrome-accent/18 text-white shadow-xs"
-                              : "border border-transparent text-chrome-muted hover:bg-chrome-elevated hover:text-white",
-                            !item.implemented && "opacity-70",
-                          )
-                        }
-                      >
-                        {({ isActive }) => (
-                          <>
-                            {isActive ? (
-                              <span
-                                className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-chrome-accent"
-                                aria-hidden="true"
-                              />
-                            ) : null}
-                            <span className="flex min-w-0 items-center gap-2.5">
-                              <Icon
-                                className={cn(
-                                  "h-4 w-4 shrink-0 transition-colors",
-                                  isActive
-                                    ? "text-chrome-accent"
-                                    : "text-chrome-muted group-hover:text-white",
-                                )}
-                              />
-                              {!isCompact ? <span className="truncate">{item.label}</span> : null}
-                            </span>
-                            {!isCompact && !item.implemented ? (
-                              <span className="shrink-0 rounded border border-chrome-border bg-chrome-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase text-chrome-muted">
-                                P{item.phase}
-                              </span>
-                            ) : null}
-                          </>
-                        )}
-                      </NavLink>
-                    </li>
-                  );
-                })}
-              </ul>
+              <NavLink
+                to={item.path}
+                end={item.path === "/"}
+                onClick={onCloseMobile}
+                title={item.label}
+                aria-label={item.label}
+                className={({ isActive }) =>
+                  cn(
+                    "aegis-nav-link group relative flex h-11 w-full items-center justify-start gap-3 rounded-xl px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300",
+                    isActive
+                      ? "bg-emerald-400/15 text-emerald-300 shadow-[0_0_18px_-8px_rgba(67,200,148,.55)]"
+                      : "text-chrome-text-muted hover:bg-white/[0.06] hover:text-chrome-text",
+                    !item.implemented && "opacity-55",
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "aegis-nav-indicator absolute left-0 h-6 w-0.5 origin-center rounded-r bg-emerald-300",
+                        isActive && "is-active",
+                      )}
+                    />
+                    <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+                    <span className="whitespace-nowrap text-sm font-medium">
+                      {item.sidebarLabel}
+                    </span>
+                  </>
+                )}
+              </NavLink>
             </div>
           );
         })}
       </nav>
 
-      {!isCompact && activeWorkspace ? (
-        <div className="mx-2.5 mb-2 rounded-lg border border-chrome-border bg-chrome-surface/80 px-3 py-2.5">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-chrome-muted">
-            Active Tenant
-          </div>
-          <div className="mt-0.5 truncate text-xs font-medium text-white">
-            {activeWorkspace.name}
-          </div>
-          <div className="mt-1 flex items-center justify-between text-[11px] text-chrome-muted">
-            <span className="font-mono uppercase text-chrome-accent">
-              {activeRole ?? "member"}
-            </span>
-            <span className="tabular-nums">{activeWorkspace.asset_count} assets</span>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="hidden border-t border-chrome-border p-2.5 lg:block">
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-chrome-border bg-chrome-surface px-2.5 py-1.5 text-xs text-chrome-muted transition-colors hover:border-chrome-accent/50 hover:text-white"
+      <div className="flex w-full shrink-0 flex-col gap-1 border-t border-chrome-border px-3 py-3">
+        <NavLink
+          to="/workspaces/settings"
+          title="Workspace settings"
+          aria-label="Workspace settings"
+          onClick={onCloseMobile}
+          className={({ isActive }) => cn("aegis-nav-link group relative flex h-10 w-full items-center justify-start gap-3 rounded-xl px-3 text-chrome-text-muted hover:bg-white/[0.06] hover:text-chrome-text", isActive && "bg-emerald-400/15 text-emerald-300")}
         >
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" />
-          ) : (
+          {({ isActive }) => (
             <>
-              <ChevronLeft className="h-3.5 w-3.5" />
-              <span>Collapse</span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "aegis-nav-indicator absolute left-0 h-6 w-0.5 rounded-r bg-emerald-300",
+                  isActive && "is-active",
+                )}
+              />
+              <Settings className="h-[18px] w-[18px]" strokeWidth={1.8} />
+              <span className="whitespace-nowrap text-sm font-medium">Settings</span>
             </>
           )}
+        </NavLink>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          title="Sign out"
+          aria-label="Sign out"
+          className="flex h-10 w-full items-center justify-start gap-3 rounded-xl px-3 text-chrome-text-muted hover:bg-red-400/10 hover:text-red-300"
+        >
+          <LogOut className="h-[18px] w-[18px]" strokeWidth={1.8} />
         </button>
       </div>
     </div>
@@ -159,27 +119,17 @@ export function Sidebar({
 
   return (
     <>
-      <aside
-        className={cn(
-          "hidden shrink-0 border-r border-chrome-border transition-[width] duration-200 lg:block",
-          collapsed ? "w-16" : "w-64",
-        )}
-      >
-        {renderNavContent(collapsed)}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[240px] border-r border-chrome-border lg:block">
+        {rail}
       </aside>
-
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 w-64 border-r border-chrome-border">
-            {renderNavContent(false)}
-          </aside>
-        </div>
-      ) : null}
+      <div
+        className="aegis-mobile-nav fixed inset-0 z-50 flex lg:hidden"
+        data-open={mobileOpen}
+        aria-hidden={!mobileOpen}
+      >
+          <button type="button" className="fixed inset-0 bg-black/70" onClick={onCloseMobile} aria-label="Close navigation backdrop" />
+          <aside className="aegis-mobile-nav-panel relative z-10 w-[240px] border-r border-chrome-border">{rail}</aside>
+      </div>
     </>
   );
 }

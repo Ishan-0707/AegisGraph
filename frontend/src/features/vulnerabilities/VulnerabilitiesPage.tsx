@@ -1,10 +1,10 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  Bug,
   Flame,
   Layers,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -21,6 +21,7 @@ import {
 } from "recharts";
 
 import {
+  CHART_THEME,
   Button,
   DataTable,
   EmptyState,
@@ -73,11 +74,11 @@ function triageTone(status: TriageStatus): BadgeTone {
 }
 
 const PRIORITY_CHART_COLORS: Record<string, string> = {
-  critical: "#DC2626",
-  high: "#EA580C",
-  medium: "#D97706",
-  low: "#2563EB",
-  unrated: "#64748B",
+  critical: "#e16f67",
+  high: "#d89c61",
+  medium: "#d3b36e",
+  low: "#70b998",
+  unrated: "#829188",
 };
 
 export function VulnerabilitiesPage() {
@@ -348,7 +349,7 @@ export function VulnerabilitiesPage() {
           { label: "AegisGraph", to: "/" },
           { label: "Vulnerability Intel" },
         ]}
-        badge={{ label: `Phase 4 · ${total} canonical`, tone: "info" }}
+        badge={{ label: `${total} canonical findings`, tone: "info" }}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canOperate ? (
@@ -415,7 +416,7 @@ export function VulnerabilitiesPage() {
               statusLabel={`${critHighCount} Crit/High`}
               statusTone={critHighCount > 0 ? "high" : "healthy"}
               detail="Deduplicated per (workspace, fingerprint)"
-              icon={<ShieldAlert className="h-4 w-4" />}
+              icon={<Bug className="h-4 w-4" />}
             />
             <MetricCard
               label="CISA KEV Exposure"
@@ -464,23 +465,20 @@ export function VulnerabilitiesPage() {
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={priorityChartData}>
-                    <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="level" stroke="#475569" fontSize={11} />
-                    <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
+                    <CartesianGrid stroke={CHART_THEME.gridStroke} strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="level" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#FFFFFF",
-                        border: "1px solid #CBD5E1",
-                        borderRadius: "6px",
-                        fontSize: "12px",
-                        color: "#0F172A",
-                      }}
+                      cursor={{ fill: "rgba(34, 211, 238, 0.08)" }}
+                      contentStyle={CHART_THEME.tooltipContentStyle}
+                      labelStyle={CHART_THEME.tooltipLabelStyle}
+                      itemStyle={CHART_THEME.tooltipItemStyle}
                     />
                     <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                       {priorityChartData.map((entry) => (
                         <Cell
                           key={entry.key}
-                          fill={PRIORITY_CHART_COLORS[entry.key] || "#2563EB"}
+                          fill={PRIORITY_CHART_COLORS[entry.key] || "#70b998"}
                         />
                       ))}
                     </Bar>
@@ -496,19 +494,16 @@ export function VulnerabilitiesPage() {
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={epssChartData}>
-                    <CartesianGrid stroke="#E2E8F0" strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="bucket" stroke="#475569" fontSize={10} />
-                    <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
+                    <CartesianGrid stroke={CHART_THEME.gridStroke} strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="bucket" tick={{ ...CHART_THEME.axisTick, fontSize: 10 }} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#FFFFFF",
-                        border: "1px solid #CBD5E1",
-                        borderRadius: "6px",
-                        fontSize: "12px",
-                        color: "#0F172A",
-                      }}
+                      cursor={{ fill: "rgba(34, 211, 238, 0.08)" }}
+                      contentStyle={CHART_THEME.tooltipContentStyle}
+                      labelStyle={CHART_THEME.tooltipLabelStyle}
+                      itemStyle={CHART_THEME.tooltipItemStyle}
                     />
-                    <Bar dataKey="count" fill="#2563EB" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="count" fill="#43c894" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -711,7 +706,7 @@ export function VulnerabilitiesPage() {
             {!loading && items.length === 0 ? (
               <EmptyState
                 title="No Canonical Vulnerabilities Found"
-                description="Run a Phase 3 scan or click 'Sync Scan Findings' to group raw findings into enriched vulnerabilities."
+                description="Run a security scan or click 'Sync Scan Findings' to group raw findings into enriched vulnerabilities."
                 action={
                   canOperate ? (
                     <Button size="sm" variant="primary" onClick={() => void handleDedupSync()}>
@@ -728,7 +723,7 @@ export function VulnerabilitiesPage() {
                 isLoading={loading}
                 error={null}
                 emptyTitle="No Canonical Vulnerabilities Found"
-                emptyDescription="Run a Phase 3 scan or click 'Sync Scan Findings' to group raw findings into enriched vulnerabilities."
+                emptyDescription="Run a security scan or click 'Sync Scan Findings' to group raw findings into enriched vulnerabilities."
               />
             )}
 

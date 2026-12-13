@@ -10,7 +10,6 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldAlert,
-  ShieldCheck,
   Target,
   ZoomIn,
   ZoomOut,
@@ -29,6 +28,7 @@ import {
 } from "recharts";
 
 import {
+  CHART_THEME,
   Button,
   DataTable,
   EmptyState,
@@ -74,10 +74,10 @@ import { useAuth } from "../auth/AuthContext";
 import { AttackPathCanvas, type AttackPathCanvasHandle } from "./AttackPathCanvas";
 
 const RISK_BAR_COLORS: Record<string, string> = {
-  critical: "#DC2626",
-  high: "#EA580C",
-  medium: "#D97706",
-  low: "#2563EB",
+  critical: "#e16f67",
+  high: "#d89c61",
+  medium: "#d3b36e",
+  low: "#70b998",
 };
 
 function riskTone(level: PathRiskLevel | string): BadgeTone {
@@ -545,7 +545,7 @@ export function AttackPathsPage() {
 
       {/* Explicit Disclaimer Strip */}
       <div className="flex items-start gap-2.5 rounded-xl border border-border-strong bg-surface px-4 py-3 text-xs text-text-secondary">
-        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" />
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
         <div>
           <span className="font-semibold text-text-primary">Analytical Boundary: </span>
           {dashboard?.score_disclaimer ??
@@ -729,19 +729,19 @@ export function AttackPathsPage() {
                     />
                     <div className="flex flex-wrap items-center gap-4 text-[11px] text-text-secondary">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-xs border-2 border-[#38BDF8] bg-[#14B8A6]" />
+                        <span className="h-2.5 w-2.5 rounded-xs border-2 border-[#70b998] bg-[#4bc696]" />
                         Entry Point
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rotate-45 border-2 border-[#F43F5E] bg-[#14B8A6]" />
+                        <span className="h-2.5 w-2.5 rotate-45 border-2 border-[#c5a96f] bg-[#4bc696]" />
                         Crown Jewel
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#06B6D4]" />
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#80b69d]" />
                         Package
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" />
+                        <span className="h-2.5 w-2.5 rounded-full bg-[#d89c61]" />
                         Vulnerability
                       </span>
                       <span className="inline-flex items-center gap-1.5">
@@ -958,22 +958,20 @@ export function AttackPathsPage() {
               <div className="h-60 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={riskChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="level" stroke="#64748B" fontSize={11} />
-                    <YAxis allowDecimals={false} stroke="#64748B" fontSize={11} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} vertical={false} />
+                    <XAxis dataKey="level" tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={CHART_THEME.axisTick} axisLine={{ stroke: CHART_THEME.gridStroke }} tickLine={false} />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#FFFFFF",
-                        border: "1px solid #CBD5E1",
-                        borderRadius: "8px",
-                        fontSize: "12px",
-                      }}
+                      cursor={{ fill: "rgba(34, 211, 238, 0.08)" }}
+                      contentStyle={CHART_THEME.tooltipContentStyle}
+                      labelStyle={CHART_THEME.tooltipLabelStyle}
+                      itemStyle={CHART_THEME.tooltipItemStyle}
                     />
                     <Bar dataKey="count" radius={[6, 6, 0, 0]}>
                       {riskChartData.map((entry) => (
                         <Cell
                           key={entry.key}
-                          fill={RISK_BAR_COLORS[entry.key] ?? "#2563EB"}
+                          fill={RISK_BAR_COLORS[entry.key] ?? "#70b998"}
                         />
                       ))}
                     </Bar>
@@ -1089,7 +1087,7 @@ export function AttackPathsPage() {
                     disabled={mutating || !selectedAssetKey}
                     onClick={() => void handleDesignateCrownJewel(selectedAssetKey, true)}
                   >
-                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <Target className="h-3.5 w-3.5" />
                     Save Crown Jewel Designation
                   </Button>
                 </div>

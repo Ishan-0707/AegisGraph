@@ -136,12 +136,15 @@ describe("Local Demo Account & Automatic Sign-In UI", () => {
 
     // Lands directly on authenticated dashboard with demo user & workspace
     await waitFor(() => {
-      expect(screen.getByText("AegisGraph Control Overview")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Security Overview" })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole("button", { name: "User profile menu" }));
+    await waitFor(() => {
       expect(screen.getByText("demo@aegisgraph.example")).toBeInTheDocument();
     });
 
     // Clicking Sign Out logs out cleanly and prevents immediate auto-login loop
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await user.click(screen.getByText("Sign out"));
     await waitFor(() => {
       expect(screen.getByText("Sign in to AegisGraph")).toBeInTheDocument();
     });
