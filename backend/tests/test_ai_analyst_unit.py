@@ -327,3 +327,11 @@ def test_claim_level_grounding_rejects_supported_mixed_and_fabricated_claims() -
     assert "[VUL-real01]" in mixed
     assert "definitely breached" not in mixed
     assert mixed_summary["grounding_passed"] is False
+
+
+def test_investigation_summary_provider_interface_has_generate_not_complete() -> None:
+    settings = Settings(app_env="test", llm_provider="ollama")
+    provider = build_llm_provider(settings)
+    assert hasattr(provider, "generate")
+    assert hasattr(provider, "stream_generate")
+    assert not hasattr(provider, "complete")

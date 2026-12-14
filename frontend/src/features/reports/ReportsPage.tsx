@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileCheck2, FileText, RefreshCw } from "lucide-react";
 
 import {
@@ -24,6 +24,8 @@ import {
   type ReportTemplateInfo,
   type ReportType,
 } from "@/lib/api/reports";
+import { fetchInvestigations, type InvestigationItem } from "@/lib/api/investigations";
+import { fetchSimulations, type SimulationRunItem } from "@/lib/api/simulations";
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -46,22 +48,31 @@ export function ReportsPage() {
   const [selectedReport, setSelectedReport] = useState<GeneratedReportItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const generateInFlightRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const [reportType, setReportType] = useState<ReportType>("workspace_posture");
   const [reportFormat, setReportFormat] = useState<ReportFormat>("pdf");
   const [customTitle, setCustomTitle] = useState("");
   const [scopeSummary, setScopeSummary] = useState("Full authorized workspace scope");
+  const [investigations, setInvestigations] = useState<InvestigationItem[]>([]);
+  const [simulations, setSimulations] = useState<SimulationRunItem[]>([]);
+  const [investigationId, setInvestigationId] = useState("");
+  const [simulationId, setSimulationId] = useState("");
 
   const loadData = useCallback(async () => {
     if (!wsId) return;
     setLoading(true);
     setError(null);
     try {
-      const [tpls, listRes] = await Promise.all([
+      const [tpls, listRes, invRes, simRes] = await Promise.all([
         fetchReportTemplates(wsId),
         fetchReports(wsId, { limit: 30 }),
+        fetchInvestigations(wsId, { limit: 100 }),
+        fetchSimulations(wsId, { limit: 100 }),
       ]);
+      setInvestigations(invRes.items);
+      setSimulations(simRes.items);
       setTemplates(tpls);
       setReports(listRes.items);
       if (listRes.items.length > 0) {
@@ -82,9 +93,55 @@ export function ReportsPage() {
     void loadData();
   }, [loadData]);
 
+  const hasActiveReport = reports.some(
+    (report) => report.status === "queued" || report.status === "running",
+  );
+
+  useEffect(() => {
+    if (!hasActiveReport || !wsId) return;
+    let cancelled = false;
+    let inFlight = false;
+    const interval = window.setInterval(async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
+      try {
+        const listRes = await fetchReports(wsId, { limit: 30 });
+        if (cancelled) return;
+        setReports(listRes.items);
+        setSelectedReport((prev) =>
+          prev ? listRes.items.find((report) => report.id === prev.id) ?? prev : listRes.items[0] ?? null,
+        );
+        if (
+          !listRes.items.some(
+            (report) => report.status === "queued" || report.status === "running",
+          )
+        ) {
+          window.clearInterval(interval);
+        }
+      } catch {
+        window.clearInterval(interval);
+      } finally {
+        inFlight = false;
+      }
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [hasActiveReport, wsId]);
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wsId || !canGenerate) return;
+    if (!wsId || !canGenerate || generating || generateInFlightRef.current) return;
+    if (reportType === "investigation_report" && !investigationId) {
+      setError("Select an investigation for an Investigation Case Report.");
+      return;
+    }
+    if (reportType === "simulation_comparison" && !simulationId) {
+      setError("Select a simulation for a Security Simulation Comparison Report.");
+      return;
+    }
+    generateInFlightRef.current = true;
     setGenerating(true);
     setError(null);
     try {
@@ -93,6 +150,9 @@ export function ReportsPage() {
         report_format: reportFormat,
         title: customTitle.trim() || undefined,
         scope_summary: scopeSummary.trim() || "Full workspace",
+        investigation_id: reportType === "investigation_report" ? investigationId : undefined,
+        simulation_id: reportType === "simulation_comparison" ? simulationId : undefined,
+        run_async: true,
       });
       setCustomTitle("");
       setReports((prev) => [created, ...prev]);
@@ -100,6 +160,7 @@ export function ReportsPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Report generation failed.");
     } finally {
+      generateInFlightRef.current = false;
       setGenerating(false);
     }
   };
@@ -228,6 +289,46 @@ export function ReportsPage() {
                   {templates.find((t) => t.report_type === reportType)?.description}
                 </p>
               </div>
+
+              {reportType === "investigation_report" && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                    Investigation
+                  </label>
+                  <select
+                    value={investigationId}
+                    onChange={(event) => setInvestigationId(event.target.value)}
+                    className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary"
+                  >
+                    <option value="">Select an investigation</option>
+                    {investigations.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {reportType === "simulation_comparison" && (
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-text-secondary">
+                    Simulation
+                  </label>
+                  <select
+                    value={simulationId}
+                    onChange={(event) => setSimulationId(event.target.value)}
+                    className="w-full rounded-md border border-border-subtle bg-elevated px-3 py-2 text-sm text-text-primary"
+                  >
+                    <option value="">Select a simulation</option>
+                    {simulations.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-text-secondary">

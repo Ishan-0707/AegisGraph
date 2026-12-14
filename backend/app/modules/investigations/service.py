@@ -817,7 +817,7 @@ async def generate_investigation_ai_summary_service(
                         "content": f"Summarize this investigation concisely:\n\n{context_block}",
                     },
                 ]
-                res = await provider.complete(
+                res = await provider.generate(
                     messages,
                     temperature=settings.llm_temperature,
                     max_tokens=600,

@@ -11,6 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.modules.ai_analyst.models import AnalystSession, ThreatCorrelation
+from app.modules.assets.models import Asset
+from app.modules.attack_paths.models import AttackPath
 from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import User
 from app.modules.evidence.models import EvidenceCustodyEvent, EvidenceRecord
@@ -24,11 +27,94 @@ from app.modules.evidence.schemas import (
 )
 from app.modules.evidence.storage import (
     EVIDENCE_INTEGRITY_DISCLAIMER,
+    StreamedEvidenceTemp,
+    cleanup_temp_file,
     compute_file_sha256,
+    finalize_temp_evidence_file,
     persist_evidence_bytes,
     resolve_evidence_path,
     validate_evidence_file,
 )
+from app.modules.investigations.models import Investigation
+from app.modules.ml_detection.models import ThreatDetection
+from app.modules.simulations.models import SimulationRun
+from app.modules.vuln_intel.models import VulnerabilityFinding
+
+SUPPORTED_REFERENCE_TYPES = {
+    "asset",
+    "detection",
+    "vulnerability",
+    "attack_path",
+    "correlation",
+    "analyst_session",
+    "simulation",
+    "investigation",
+    "evidence",
+}
+
+
+def _validate_evidence_associations(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    investigation_id: uuid.UUID | None,
+) -> None:
+    if investigation_id is None:
+        return
+    row = db.scalar(
+        select(Investigation).where(
+            Investigation.workspace_id == workspace_id,
+            Investigation.id == investigation_id,
+        )
+    )
+    if row is None:
+        raise AppError(
+            "Referenced investigation was not found in this workspace.",
+            code="cross_workspace_reference",
+            status_code=404,
+        )
+
+
+def _validate_canonical_reference(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    source_ref_type: str,
+    source_ref_id: str,
+) -> None:
+    if source_ref_type not in SUPPORTED_REFERENCE_TYPES:
+        raise AppError(
+            f"Unsupported evidence source_ref_type '{source_ref_type}'.",
+            code="invalid_evidence_reference_type",
+            status_code=422,
+        )
+    try:
+        entity_id = uuid.UUID(source_ref_id)
+    except ValueError as exc:
+        raise AppError(
+            "source_ref_id must be a UUID.",
+            code="invalid_evidence_reference",
+            status_code=422,
+        ) from exc
+
+    model = {
+        "asset": Asset,
+        "detection": ThreatDetection,
+        "vulnerability": VulnerabilityFinding,
+        "attack_path": AttackPath,
+        "correlation": ThreatCorrelation,
+        "analyst_session": AnalystSession,
+        "simulation": SimulationRun,
+        "investigation": Investigation,
+        "evidence": EvidenceRecord,
+    }[source_ref_type]
+    row = db.scalar(select(model).where(model.workspace_id == workspace_id, model.id == entity_id))
+    if row is None:
+        raise AppError(
+            "Canonical evidence reference was not found in this workspace.",
+            code="cross_workspace_reference",
+            status_code=404,
+        )
 
 
 def _record_custody(
@@ -69,83 +155,124 @@ def upload_evidence_file_service(
     investigation_id: uuid.UUID | None,
     filename: str | None,
     content_type: str | None,
-    raw_bytes: bytes,
     settings: Settings,
+    raw_bytes: bytes | None = None,
+    streamed: StreamedEvidenceTemp | None = None,
     ip_address: str | None = None,
 ) -> EvidenceRecordOut:
     """Validate, hash, safely store, and record a file-backed evidence artifact."""
-    safe_name, sha256_hex, size_bytes = validate_evidence_file(
-        filename=filename, raw_bytes=raw_bytes, settings=settings
-    )
-    evidence_id = uuid.uuid4()
-    rel_path = persist_evidence_bytes(
-        base_dir=settings.evidence_storage_dir,
-        workspace_id=workspace_id,
-        evidence_id=evidence_id,
-        safe_filename=safe_name,
-        raw_bytes=raw_bytes,
-    )
+    try:
+        _validate_evidence_associations(
+            db,
+            workspace_id=workspace_id,
+            investigation_id=investigation_id,
+        )
+        evidence_id = uuid.uuid4()
+        if streamed is not None:
+            safe_name = streamed.safe_filename
+            sha256_hex = streamed.sha256_hex
+            size_bytes = streamed.size_bytes
+            rel_path = finalize_temp_evidence_file(
+                temp_path=streamed.temp_path,
+                base_dir=settings.evidence_storage_dir,
+                workspace_id=workspace_id,
+                evidence_id=evidence_id,
+                safe_filename=safe_name,
+            )
+        elif raw_bytes is not None:
+            safe_name, sha256_hex, size_bytes = validate_evidence_file(
+                filename=filename, raw_bytes=raw_bytes, settings=settings
+            )
+            rel_path = persist_evidence_bytes(
+                base_dir=settings.evidence_storage_dir,
+                workspace_id=workspace_id,
+                evidence_id=evidence_id,
+                safe_filename=safe_name,
+                raw_bytes=raw_bytes,
+            )
+        else:
+            raise AppError(
+                "Evidence upload payload is missing.",
+                code="empty_evidence_upload",
+                status_code=422,
+            )
+    except Exception:
+        if streamed is not None:
+            cleanup_temp_file(streamed.temp_path)
+        raise
 
-    record = EvidenceRecord(
-        id=evidence_id,
-        workspace_id=workspace_id,
-        investigation_id=investigation_id,
-        uploaded_by=actor.id,
-        uploaded_by_email=actor.email,
-        title=title.strip()[:240],
-        description=description.strip() if description else None,
-        evidence_type=evidence_type,
-        classification=classification,
-        source_ref_type="file_upload",
-        source_ref_id=str(evidence_id),
-        original_filename=safe_name,
-        content_type=(content_type or "application/octet-stream")[:120],
-        size_bytes=size_bytes,
-        sha256_hash=sha256_hex,
-        storage_rel_path=rel_path,
-        integrity_status="verified",
-        metadata_json={"original_filename": safe_name, "sha256": sha256_hex},
-    )
-    db.add(record)
-    db.flush()
+    try:
+        record = EvidenceRecord(
+            id=evidence_id,
+            workspace_id=workspace_id,
+            investigation_id=investigation_id,
+            uploaded_by=actor.id,
+            uploaded_by_email=actor.email,
+            title=title.strip()[:240],
+            description=description.strip() if description else None,
+            evidence_type=evidence_type,
+            classification=classification,
+            source_ref_type="file_upload",
+            source_ref_id=str(evidence_id),
+            original_filename=safe_name,
+            content_type=(content_type or "application/octet-stream")[:120],
+            size_bytes=size_bytes,
+            sha256_hash=sha256_hex,
+            storage_rel_path=rel_path,
+            integrity_status="verified",
+            metadata_json={"original_filename": safe_name, "sha256": sha256_hex},
+        )
+        db.add(record)
+        db.flush()
 
-    _record_custody(
-        db,
-        workspace_id=workspace_id,
-        evidence_id=record.id,
-        actor=actor,
-        action="collected",
-        sha256_observed=sha256_hex,
-        notes=f"Uploaded file '{safe_name}' ({size_bytes} bytes).",
-        ip_address=ip_address,
-    )
-    if investigation_id:
         _record_custody(
             db,
             workspace_id=workspace_id,
             evidence_id=record.id,
             actor=actor,
-            action="linked_to_investigation",
+            action="collected",
             sha256_observed=sha256_hex,
-            notes=f"Attached to investigation {investigation_id}.",
+            notes=f"Uploaded file '{safe_name}' ({size_bytes} bytes).",
             ip_address=ip_address,
         )
+        if investigation_id:
+            _record_custody(
+                db,
+                workspace_id=workspace_id,
+                evidence_id=record.id,
+                actor=actor,
+                action="linked_to_investigation",
+                sha256_observed=sha256_hex,
+                notes=f"Attached to investigation {investigation_id}.",
+                ip_address=ip_address,
+            )
 
-    record_audit_event(
-        db,
-        action="evidence.uploaded",
-        resource_type="evidence_record",
-        resource_id=str(record.id),
-        outcome="success",
-        workspace_id=workspace_id,
-        actor_user_id=actor.id,
-        actor_email=actor.email,
-        ip_address=ip_address,
-        metadata={"filename": safe_name, "sha256": sha256_hex, "size_bytes": size_bytes},
-        commit=True,
-    )
-    db.refresh(record)
-    return EvidenceRecordOut.model_validate(record)
+        record_audit_event(
+            db,
+            action="evidence.uploaded",
+            resource_type="evidence_record",
+            resource_id=str(record.id),
+            outcome="success",
+            workspace_id=workspace_id,
+            actor_user_id=actor.id,
+            actor_email=actor.email,
+            ip_address=ip_address,
+            metadata={"filename": safe_name, "sha256": sha256_hex, "size_bytes": size_bytes},
+            commit=True,
+        )
+        db.refresh(record)
+        return EvidenceRecordOut.model_validate(record)
+    except Exception:
+        db.rollback()
+        try:
+            dest_path = resolve_evidence_path(
+                base_dir=settings.evidence_storage_dir,
+                storage_rel_path=rel_path,
+            )
+            cleanup_temp_file(dest_path)
+        except AppError:
+            pass
+        raise
 
 
 def create_reference_evidence_service(
@@ -157,6 +284,17 @@ def create_reference_evidence_service(
     ip_address: str | None = None,
 ) -> EvidenceRecordOut:
     """Create a canonical-entity-backed evidence record without duplicating source entities."""
+    _validate_evidence_associations(
+        db,
+        workspace_id=workspace_id,
+        investigation_id=payload.investigation_id,
+    )
+    _validate_canonical_reference(
+        db,
+        workspace_id=workspace_id,
+        source_ref_type=payload.source_ref_type,
+        source_ref_id=payload.source_ref_id,
+    )
     digest_material = json.dumps(
         {
             "workspace_id": str(workspace_id),

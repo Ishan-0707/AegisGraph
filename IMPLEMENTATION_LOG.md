@@ -272,12 +272,19 @@ This log records phase completions, architectural decisions, database migrations
   - **Demo Bootstrap & Frontend Screens (`demo_seed.py`, `frontend/src/features/{simulations,investigations,evidence,reports}/`):**
     - Extended idempotent demo seeding (`INC-DEMO-01`, `isolate_asset` simulation eliminating `3/3` paths, `SHA-256` reference evidence, and PDF workspace posture report) and kept seeded lateral topology edges active across graph re-syncs.
     - Built `/simulations`, `/investigations`, `/investigations/:investigationId`, `/evidence`, and `/reports` inside the unified hybrid dark/light enterprise shell (no theme switcher), adding `apiDownloadBlob` for authenticated PDF/JSON/Markdown/evidence downloads.
-- **Database Migration:** `0009_sim_investigations_reports` (`simulation_runs`, `investigations`, `investigation_links`, `investigation_activities`, `evidence_records`, `evidence_custody_events`, `generated_reports`), verified reversible `downgrade 0008_intel_correl_ai_analyst -> upgrade head`.
-- **Verification Results (2026-12-13):**
+  - **Phase 9 Completion Hardening:**
+    - Investigation AI summaries now use the provider `generate()` contract with extractive fallback preserved.
+    - Simulation, report, evidence, and canonical reference associations reject cross-workspace IDs; investigation/simulation report templates require explicit workspace-owned entities.
+    - Report payload queries apply date boundaries consistently to vulnerabilities, detections, correlations, attack paths, investigations, and simulations.
+    - Evidence uploads stream multipart chunks onto disk-backed `.tmp/*.part` staging files with mid-stream 413 cutoff, split-chunk binary header detection, incremental SHA-256 hashing, `request.app.state.settings` override honoring, and guaranteed cleanup on interruption/cancellation/association failure.
+    - Simulation/report frontend components guard against same-frame double submissions (`useRef` + state) and poll persisted task states cleanly until terminal states or errors without timer leaks.
+    - Celery simulation/report tasks separate permanent validation errors (`AppError`/`ValueError`, zero retries) from transient failures (bounded retries `max_retries=2`, `30s`/`60s` exponential backoff), preserve idempotency for completed records, and record failure audit metadata accurately.
+    - Report payload queries normalize naive and offset-aware `period_start`/`period_end` bounds to UTC `[start, end]` (inclusive) consistently across vulnerabilities, attack paths (plus chokepoints/remediations), ML detections, threat correlations, investigations, and completed simulations.
+- **Database Migration:** `0009_sim_investigations_reports` (`simulation_runs`, `investigations`, `investigation_links`, `investigation_activities`, `evidence_records`, `evidence_custody_events`, `generated_reports`), verified reversible `downgrade 0008_intel_correl_ai_analyst -> upgrade head` plus full `0001 -> 0009` upgrade on an isolated disposable PostgreSQL database.
+- **Verification Results (2026-12-14):**
   - Backend `ruff check app tests`: passed (`0` errors).
-  - Worker `pytest -v` (`RUN_INFRA_TESTS=1`): **65 passed, 0 failed in 61.88s** (including `test_phase9_unit.py` 4/4, `test_phase9_integration.py` live Postgres non-mutation/RBAC/isolation/all-7-reports PDF+JSON E2E, and Phases 1–8 suites with real scanners).
-  - Backend API `pytest -v` (`RUN_INFRA_TESTS=1`): **64 passed, 1 skipped** (`test_real_scanner_binaries_execute_when_installed` skipped on API image without CLI scanners).
-  - Alembic downgrade `0009_sim_investigations_reports -> 0008_intel_correl_ai_analyst` and `upgrade head`: passed.
-  - Frontend `npm run typecheck`, `npm run lint`, `npm test` (**26 passed across 12 test files**), and `npm run build`: all passed.
-  - Root infra tests (`docker compose config --quiet`, `tests/infra/test_compose_foundation.py`): **2 passed**.
-  - Live HTTP verification on seeded demo workspace: `current_phase=9`, `phase9_status=active`, `sims=1` (`3 -> 0` paths eliminated, `100.0%` modeled risk reduction), `invs=1`, `evs=1`, `reps=1` (`%PDF-` valid `10,221`-byte download), and Vite `http://localhost:5173/` HTTP `200`.
+  - Worker `pytest tests/test_phase9_unit.py -v`: **8 passed, 0 failed in 0.11s** (counterfactual simulation, executable/traversal blocking, PDF/MD rendering, Celery registration, disk-spooled streaming & cleanup, simulation/report retry + backoff + permanent failure + idempotency, UTC/offset schema normalization).
+  - Isolated disposable PostgreSQL DB (`aegisgraph_p9_isolated` -> `alembic upgrade head` -> `RUN_INFRA_TESTS=1 pytest tests/test_phase9_integration.py -v` -> dropped): **3 passed, 0 failed in 4.00s** (Phase 9 E2E non-mutation/RBAC/isolation/all-7-reports PDF+JSON, mid-stream 413 & cleanup, inclusive UTC & `+05:30` report period boundaries across all supported sections).
+  - Worker full backend `RUN_INFRA_TESTS=1 pytest -v`: **75 passed, 0 failed in 97.37s** (Phases 1–9 including real scanners and Alembic upgrade/downgrade cycle).
+  - Frontend `npm run typecheck`, `npm run lint`, `npx vitest run src/tests/Phase9Polling.test.tsx` (**3 passed**), `npm test -- --run` (**35 passed across 15 test files**), and `npm run build`: all passed.
+  - Infrastructure: `docker compose config --quiet` exited `0`; `backend` & `worker` rebuilt cleanly; `git diff --check` exited `0`.

@@ -14,6 +14,7 @@ from app.modules.assets.models import Asset
 from app.modules.attack_paths.models import CrownJewelDesignation, EntryPointClassification
 from app.modules.audit.service import record_audit_event
 from app.modules.graph.models import GraphEdge, GraphNode
+from app.modules.investigations.models import Investigation
 from app.modules.simulations.engine import run_isolated_simulation
 from app.modules.simulations.models import SimulationRun
 from app.modules.simulations.schemas import (
@@ -25,8 +26,12 @@ from app.modules.simulations.schemas import (
 from app.modules.vuln_intel.models import VulnerabilityFinding
 
 
-def execute_simulation_run(db: Session, *, run: SimulationRun) -> SimulationRun:
+def execute_simulation_run(
+    db: Session, *, run: SimulationRun, raise_on_error: bool = False
+) -> SimulationRun:
     """Run an isolated simulation synchronously or inside a Celery worker."""
+    if run.status == "completed":
+        return run
     started = time.perf_counter()
     run.status = "running"
     db.flush()
@@ -48,6 +53,8 @@ def execute_simulation_run(db: Session, *, run: SimulationRun) -> SimulationRun:
         run.duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
         run.error_message = None
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         run.status = "failed"
         run.error_message = str(exc)[:1000]
         run.duration_ms = round((time.perf_counter() - started) * 1000.0, 2)
@@ -66,6 +73,19 @@ def create_simulation_service(
     ip_address: str | None = None,
 ) -> SimulationRunOut:
     """Persist and run (sync or Celery) a non-destructive what-if posture simulation."""
+    if payload.investigation_id:
+        investigation = db.scalar(
+            select(Investigation).where(
+                Investigation.workspace_id == workspace_id,
+                Investigation.id == payload.investigation_id,
+            )
+        )
+        if investigation is None:
+            raise AppError(
+                "Referenced investigation was not found in this workspace.",
+                code="cross_workspace_reference",
+                status_code=404,
+            )
     run = SimulationRun(
         workspace_id=workspace_id,
         created_by=actor_user_id,

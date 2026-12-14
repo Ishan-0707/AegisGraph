@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.core.exceptions import AppError
 from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import User
+from app.modules.investigations.models import Investigation
 from app.modules.reports.generator import REPORT_TEMPLATES, build_report_payload
 from app.modules.reports.models import GeneratedReport
 from app.modules.reports.pdf_renderer import (
@@ -27,14 +28,21 @@ from app.modules.reports.schemas import (
     GenerateReportRequest,
     ReportTemplateInfo,
 )
+from app.modules.simulations.models import SimulationRun
 
 DEFAULT_TITLES = {t.report_type: t.title for t in REPORT_TEMPLATES}
 
 
 def execute_report_generation(
-    db: Session, *, report: GeneratedReport, settings: Settings
+    db: Session,
+    *,
+    report: GeneratedReport,
+    settings: Settings,
+    raise_on_error: bool = False,
 ) -> GeneratedReport:
     """Build report payload from persisted DB data and persist output artifact."""
+    if report.status == "completed" and report.file_rel_path:
+        return report
     report.status = "running"
     db.flush()
     try:
@@ -55,6 +63,8 @@ def execute_report_generation(
         report.generated_at = datetime.now(UTC)
         report.error_message = None
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         report.status = "failed"
         report.error_message = str(exc)[:1000]
     db.flush()
@@ -74,6 +84,56 @@ def generate_report_service(
     settings: Settings,
     ip_address: str | None = None,
 ) -> GeneratedReportOut:
+    if payload.period_start and payload.period_end and payload.period_end < payload.period_start:
+        raise AppError(
+            "Report period_end must be at or after period_start.",
+            code="invalid_report_period",
+            status_code=422,
+        )
+    if payload.report_type == "investigation_report" and payload.investigation_id is None:
+        raise AppError(
+            "Investigation report requires an investigation_id.",
+            code="report_entity_required",
+            status_code=422,
+        )
+    if payload.report_type == "simulation_comparison" and payload.simulation_id is None:
+        raise AppError(
+            "Simulation comparison report requires a simulation_id.",
+            code="report_entity_required",
+            status_code=422,
+        )
+    if payload.investigation_id:
+        investigation = db.scalar(
+            select(Investigation).where(
+                Investigation.workspace_id == workspace_id,
+                Investigation.id == payload.investigation_id,
+            )
+        )
+        if investigation is None:
+            raise AppError(
+                "Referenced investigation was not found in this workspace.",
+                code="cross_workspace_reference",
+                status_code=404,
+            )
+    if payload.simulation_id:
+        simulation = db.scalar(
+            select(SimulationRun).where(
+                SimulationRun.workspace_id == workspace_id,
+                SimulationRun.id == payload.simulation_id,
+            )
+        )
+        if simulation is None:
+            raise AppError(
+                "Referenced simulation was not found in this workspace.",
+                code="cross_workspace_reference",
+                status_code=404,
+            )
+        if payload.report_type == "simulation_comparison" and simulation.status != "completed":
+            raise AppError(
+                "Simulation comparison requires a completed simulation.",
+                code="report_entity_not_ready",
+                status_code=409,
+            )
     title = (payload.title or DEFAULT_TITLES.get(payload.report_type, "Security Report")).strip()
     report = GeneratedReport(
         workspace_id=workspace_id,

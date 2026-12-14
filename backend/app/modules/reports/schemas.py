@@ -1,10 +1,10 @@
 """Pydantic schemas for the Evidence-Backed Security Reporting Engine."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 ReportType = Literal[
     "workspace_posture",
@@ -28,6 +28,13 @@ class GenerateReportRequest(BaseModel):
     investigation_id: uuid.UUID | None = None
     simulation_id: uuid.UUID | None = None
     run_async: bool = False
+
+    @field_validator("period_start", "period_end", mode="after")
+    @classmethod
+    def _normalize_period_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 class GeneratedReportOut(BaseModel):

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -65,6 +65,7 @@ export function SimulationsPage() {
   const [selectedRun, setSelectedRun] = useState<SimulationRunItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const submitInFlightRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   // Builder state
@@ -113,9 +114,43 @@ export function SimulationsPage() {
     void loadData();
   }, [loadData]);
 
+  const hasActiveRun = runs.some(
+    (run) => run.status === "queued" || run.status === "running",
+  );
+
+  useEffect(() => {
+    if (!hasActiveRun || !wsId) return;
+    let cancelled = false;
+    let inFlight = false;
+    const interval = window.setInterval(async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
+      try {
+        const listRes = await fetchSimulations(wsId, { limit: 30 });
+        if (cancelled) return;
+        setRuns(listRes.items);
+        setSelectedRun((prev) =>
+          prev ? listRes.items.find((run) => run.id === prev.id) ?? prev : listRes.items[0] ?? null,
+        );
+        if (!listRes.items.some((run) => run.status === "queued" || run.status === "running")) {
+          window.clearInterval(interval);
+        }
+      } catch {
+        window.clearInterval(interval);
+      } finally {
+        inFlight = false;
+      }
+    }, 2000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [hasActiveRun, wsId]);
+
   const handleRunSimulation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!wsId || !canRun) return;
+    if (!wsId || !canRun || submitting || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setSubmitting(true);
     setError(null);
 
@@ -152,6 +187,7 @@ export function SimulationsPage() {
         name: effectiveName,
         scenario_type: scenarioType,
         proposed_changes,
+        run_async: true,
       });
       setName("");
       setRuns((prev) => [created, ...prev]);
@@ -159,12 +195,14 @@ export function SimulationsPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Simulation execution failed.");
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };
 
   const handleRerun = async (runId: string) => {
-    if (!wsId || !canRun) return;
+    if (!wsId || !canRun || submitting || submitInFlightRef.current) return;
+    submitInFlightRef.current = true;
     setSubmitting(true);
     try {
       const cloned = await rerunSimulation(wsId, runId);
@@ -173,6 +211,7 @@ export function SimulationsPage() {
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Failed to re-run simulation.");
     } finally {
+      submitInFlightRef.current = false;
       setSubmitting(false);
     }
   };

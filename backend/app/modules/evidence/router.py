@@ -1,12 +1,24 @@
 """Workspace-scoped API endpoints for Evidence Management & Chain-of-Custody."""
 
+import asyncio
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.exceptions import AppError
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
@@ -29,11 +41,17 @@ from app.modules.evidence.service import (
     upload_evidence_file_service,
     verify_evidence_integrity_service,
 )
+from app.modules.evidence.storage import cleanup_temp_file, stream_evidence_to_temp
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/evidence",
     tags=["Evidence Management"],
 )
+
+
+def _route_settings(request: Request) -> Settings:
+    override = getattr(request.app.state, "settings", None)
+    return override if isinstance(override, Settings) else get_settings()
 
 
 @router.get(
@@ -78,23 +96,39 @@ async def upload_evidence_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.EVIDENCE_MANAGE)),
 ) -> EvidenceRecordOut:
-    raw_bytes = await file.read()
-    settings = get_settings()
-    return upload_evidence_file_service(
-        db,
-        workspace_id=ctx.workspace.id,
-        actor=ctx.user,
-        title=title,
-        description=description,
-        evidence_type=evidence_type,
-        classification=classification,
-        investigation_id=investigation_id,
-        filename=file.filename,
-        content_type=file.content_type,
-        raw_bytes=raw_bytes,
-        settings=settings,
-        ip_address=get_client_ip(request),
-    )
+    settings = _route_settings(request)
+    streamed = None
+    try:
+        streamed = await stream_evidence_to_temp(
+            file,
+            filename=file.filename,
+            settings=settings,
+        )
+        return upload_evidence_file_service(
+            db,
+            workspace_id=ctx.workspace.id,
+            actor=ctx.user,
+            title=title,
+            description=description,
+            evidence_type=evidence_type,
+            classification=classification,
+            investigation_id=investigation_id,
+            filename=file.filename,
+            content_type=file.content_type,
+            settings=settings,
+            streamed=streamed,
+            ip_address=get_client_ip(request),
+        )
+    except (AppError, HTTPException):
+        raise
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Evidence upload was interrupted.") from exc
+    finally:
+        if streamed is not None:
+            cleanup_temp_file(streamed.temp_path)
+        await file.close()
 
 
 @router.post(
@@ -154,7 +188,7 @@ def verify_evidence_route(
         workspace_id=ctx.workspace.id,
         evidence_id=evidence_id,
         actor=ctx.user,
-        settings=get_settings(),
+        settings=_route_settings(request),
         ip_address=get_client_ip(request),
     )
 
@@ -175,7 +209,7 @@ def download_evidence_route(
         workspace_id=ctx.workspace.id,
         evidence_id=evidence_id,
         actor=ctx.user,
-        settings=get_settings(),
+        settings=_route_settings(request),
         ip_address=get_client_ip(request),
     )
     return Response(

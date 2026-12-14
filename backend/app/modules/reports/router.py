@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.modules.auth.dependencies import (
     WorkspaceContext,
@@ -33,6 +33,11 @@ router = APIRouter(
     prefix="/workspaces/{workspace_id}/reports",
     tags=["Security Reports"],
 )
+
+
+def _route_settings(request: Request) -> Settings:
+    override = getattr(request.app.state, "settings", None)
+    return override if isinstance(override, Settings) else get_settings()
 
 
 @router.get(
@@ -87,7 +92,7 @@ def generate_report_route(
         workspace_id=ctx.workspace.id,
         actor=ctx.user,
         payload=payload,
-        settings=get_settings(),
+        settings=_route_settings(request),
         ip_address=get_client_ip(request),
     )
 
@@ -128,7 +133,7 @@ def download_report_route(
         report_id=report_id,
         export_format=format,
         actor=ctx.user,
-        settings=get_settings(),
+        settings=_route_settings(request),
         ip_address=get_client_ip(request),
     )
     return Response(

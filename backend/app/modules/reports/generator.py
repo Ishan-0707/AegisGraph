@@ -101,6 +101,28 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
 
 
+def _normalize_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+def _period_filters(
+    column: Any,
+    period_start: datetime | None,
+    period_end: datetime | None,
+) -> list[Any]:
+    """Build inclusive UTC timestamp filter clauses [period_start, period_end] on created_at."""
+    clauses: list[Any] = []
+    start_utc = _normalize_utc(period_start)
+    end_utc = _normalize_utc(period_end)
+    if start_utc is not None:
+        clauses.append(column >= start_utc)
+    if end_utc is not None:
+        clauses.append(column <= end_utc)
+    return clauses
+
+
 def build_report_payload(
     db: Session, *, report: GeneratedReport
 ) -> tuple[dict[str, Any], str, list[str]]:
@@ -114,7 +136,10 @@ def build_report_payload(
         "queried live from AegisGraph's workspace-isolated PostgreSQL tables. Verified facts "
         "reflect observed inventory, scanner, NVD/KEV/EPSS, and SHA-256 evidence records; "
         "inferred signals identify ML anomalies or modeled relationships; simulated outcomes "
-        "represent counterfactual what-if projections on detached graph copies."
+        "represent counterfactual what-if projections on detached graph copies. When supplied, "
+        "reporting period bounds [period_start, period_end] (inclusive, UTC-normalized) filter "
+        "records by created_at across vulnerabilities, attack paths, detections, correlations, "
+        "investigations, and simulations."
     )
     limitations = [
         "Enrichment reflects the latest synced NVD, CISA KEV, FIRST EPSS, and ATT&CK snapshots.",
@@ -133,11 +158,10 @@ def build_report_payload(
         ).all()
     )
 
-    vuln_filters: list[Any] = [VulnerabilityFinding.workspace_id == report.workspace_id]
-    if report.period_start:
-        vuln_filters.append(VulnerabilityFinding.created_at >= report.period_start)
-    if report.period_end:
-        vuln_filters.append(VulnerabilityFinding.created_at <= report.period_end)
+    vuln_filters: list[Any] = [
+        VulnerabilityFinding.workspace_id == report.workspace_id,
+        *_period_filters(VulnerabilityFinding.created_at, report.period_start, report.period_end),
+    ]
     vulns = list(
         db.scalars(
             select(VulnerabilityFinding)
@@ -146,17 +170,26 @@ def build_report_payload(
         ).all()
     )
 
+    path_filters: list[Any] = [
+        AttackPath.workspace_id == report.workspace_id,
+        *_period_filters(AttackPath.created_at, report.period_start, report.period_end),
+    ]
     paths = list(
         db.scalars(
             select(AttackPath)
-            .where(AttackPath.workspace_id == report.workspace_id)
+            .where(*path_filters)
             .order_by(AttackPath.overall_risk_score.desc())
         ).all()
     )
     chokepoints = list(
         db.scalars(
             select(AttackPathChokepoint)
-            .where(AttackPathChokepoint.workspace_id == report.workspace_id)
+            .where(
+                AttackPathChokepoint.workspace_id == report.workspace_id,
+                *_period_filters(
+                    AttackPathChokepoint.created_at, report.period_start, report.period_end
+                ),
+            )
             .order_by(AttackPathChokepoint.chokepoint_score.desc())
             .limit(10)
         ).all()
@@ -164,15 +197,24 @@ def build_report_payload(
     remediations = list(
         db.scalars(
             select(AttackPathRemediation)
-            .where(AttackPathRemediation.workspace_id == report.workspace_id)
+            .where(
+                AttackPathRemediation.workspace_id == report.workspace_id,
+                *_period_filters(
+                    AttackPathRemediation.created_at, report.period_start, report.period_end
+                ),
+            )
             .order_by(AttackPathRemediation.priority_rank.asc())
             .limit(12)
         ).all()
     )
+    detection_filters: list[Any] = [
+        ThreatDetection.workspace_id == report.workspace_id,
+        *_period_filters(ThreatDetection.created_at, report.period_start, report.period_end),
+    ]
     detections = list(
         db.scalars(
             select(ThreatDetection)
-            .where(ThreatDetection.workspace_id == report.workspace_id)
+            .where(*detection_filters)
             .order_by(ThreatDetection.aegis_risk_score.desc())
         ).all()
     )
@@ -184,27 +226,37 @@ def build_report_payload(
             )
         ).all()
     )
+    correlation_filters: list[Any] = [
+        ThreatCorrelation.workspace_id == report.workspace_id,
+        *_period_filters(ThreatCorrelation.created_at, report.period_start, report.period_end),
+    ]
     correlations = list(
         db.scalars(
             select(ThreatCorrelation)
-            .where(ThreatCorrelation.workspace_id == report.workspace_id)
+            .where(*correlation_filters)
             .order_by(ThreatCorrelation.confidence.desc())
         ).all()
     )
+    simulation_filters: list[Any] = [
+        SimulationRun.workspace_id == report.workspace_id,
+        SimulationRun.status == "completed",
+        *_period_filters(SimulationRun.created_at, report.period_start, report.period_end),
+    ]
     simulations = list(
         db.scalars(
             select(SimulationRun)
-            .where(
-                SimulationRun.workspace_id == report.workspace_id,
-                SimulationRun.status == "completed",
-            )
+            .where(*simulation_filters)
             .order_by(SimulationRun.created_at.desc())
         ).all()
     )
+    investigation_filters: list[Any] = [
+        Investigation.workspace_id == report.workspace_id,
+        *_period_filters(Investigation.created_at, report.period_start, report.period_end),
+    ]
     investigations = list(
         db.scalars(
             select(Investigation)
-            .where(Investigation.workspace_id == report.workspace_id)
+            .where(*investigation_filters)
             .order_by(Investigation.updated_at.desc())
         ).all()
     )
