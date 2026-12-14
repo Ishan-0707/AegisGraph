@@ -1,8 +1,9 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Bot } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import {
+  Button,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -64,13 +65,23 @@ export function FindingDetailPage() {
             : undefined
         }
         actions={
-          <Link
-            to="/findings"
-            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-interactive"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Findings
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {findingId && (
+              <Link to={`/analyst?focus_type=finding&focus_id=${findingId}`}>
+                <Button size="sm" variant="primary">
+                  <Bot className="h-3.5 w-3.5" />
+                  Explain with AI
+                </Button>
+              </Link>
+            )}
+            <Link
+              to="/findings"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-elevated px-3 text-xs font-medium text-text-primary hover:bg-interactive"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Findings
+            </Link>
+          </div>
         }
       />
 

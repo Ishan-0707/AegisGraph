@@ -115,9 +115,7 @@ def get_threat_intel_overview(
         verified_count=sum(
             1 for c in corrs if c.evidence_classification == "verified_intelligence"
         ),
-        inferred_count=sum(
-            1 for c in corrs if c.evidence_classification == "inferred_association"
-        ),
+        inferred_count=sum(1 for c in corrs if c.evidence_classification == "inferred_association"),
         contextual_count=sum(
             1 for c in corrs if c.evidence_classification == "contextual_intelligence"
         ),
@@ -360,7 +358,25 @@ def trigger_knowledge_reindex(
     if payload.run_async:
         from app.modules.ai_analyst.tasks import reindex_knowledge_task
 
-        task = reindex_knowledge_task.delay(str(workspace_id))
+        record_audit_event(
+            db,
+            action="analyst.knowledge.reindex.initiated",
+            resource_type="knowledge_embedding",
+            resource_id=str(workspace_id),
+            outcome="success",
+            workspace_id=workspace_id,
+            actor_user_id=actor_user_id,
+            actor_email=actor_email,
+            metadata={"run_async": True},
+            ip_address=ip_address,
+            commit=True,
+        )
+        task = reindex_knowledge_task.delay(
+            str(workspace_id),
+            str(actor_user_id) if actor_user_id else None,
+            actor_email,
+            ip_address,
+        )
         return ReindexKnowledgeResponse(
             workspace_id=workspace_id,
             embedding_model=settings.rag_embedding_model,
@@ -373,6 +389,19 @@ def trigger_knowledge_reindex(
         )
 
     res = reindex_workspace_knowledge(db, workspace_id=workspace_id)
+    record_audit_event(
+        db,
+        action="analyst.knowledge.reindex.initiated",
+        resource_type="knowledge_embedding",
+        resource_id=str(workspace_id),
+        outcome="success",
+        workspace_id=workspace_id,
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        metadata={"run_async": False},
+        ip_address=ip_address,
+        commit=False,
+    )
     record_audit_event(
         db,
         action="analyst.knowledge.reindexed",
@@ -512,10 +541,21 @@ def _extract_recommendations(text: str, chunks: list[RetrievedChunk]) -> list[di
     recs: list[dict[str, str]] = []
     for line in text.splitlines():
         clean = line.strip().lstrip("-*• ").strip()
-        if any(
-            k in clean.lower()
-            for k in ("patch", "upgrade", "restrict", "rotate", "mitigate", "investigate", "review")
-        ) and len(clean) >= 12:
+        if (
+            any(
+                k in clean.lower()
+                for k in (
+                    "patch",
+                    "upgrade",
+                    "restrict",
+                    "rotate",
+                    "mitigate",
+                    "investigate",
+                    "review",
+                )
+            )
+            and len(clean) >= 12
+        ):
             recs.append({"title": clean[:240], "category": "advisory"})
         if len(recs) >= 4:
             break
@@ -739,25 +779,219 @@ async def stream_analyst_question(
     payload: AskAnalystRequest,
     llm_transport: httpx.AsyncBaseTransport | None = None,
     ip_address: str | None = None,
+    is_disconnected: Any = None,
 ) -> AsyncIterator[str]:
-    """Yield SSE events (`citations`, `token`, `done`) cleanly while persisting full grounding."""
-    result = await ask_analyst_question(
+    """Stream provider tokens and persist one grounded assistant message at completion."""
+    settings = get_settings()
+    sess = db.scalar(
+        select(AnalystSession).where(
+            AnalystSession.workspace_id == workspace_id,
+            AnalystSession.id == session_id,
+        )
+    )
+    if sess is None:
+        yield 'event: error\ndata: {"message":"Analyst session not found in workspace."}\n\n'
+        return
+
+    if not check_analyst_rate_limit(
+        settings,
+        workspace_id=str(workspace_id),
+        user_id=str(actor_user_id or "anonymous"),
+    ):
+        yield 'event: error\ndata: {"message":"Analyst query rate limit exceeded."}\n\n'
+        return
+
+    safe_q, _ = sanitize_untrusted_text(payload.question, max_len=2000)
+    user_msg = AnalystMessage(
+        workspace_id=workspace_id,
+        session_id=sess.id,
+        role="user",
+        content=safe_q,
+        response_mode="llm",
+    )
+    db.add(user_msg)
+    db.flush()
+
+    indexed_count = int(
+        db.scalar(
+            select(func.count(KnowledgeEmbedding.id)).where(
+                KnowledgeEmbedding.workspace_id == workspace_id
+            )
+        )
+        or 0
+    )
+    if indexed_count == 0 and payload.auto_reindex_if_empty:
+        reindex_workspace_knowledge(db, workspace_id=workspace_id)
+
+    chunks = retrieve_workspace_evidence(
         db,
         workspace_id=workspace_id,
-        session_id=session_id,
+        query=safe_q,
+        top_k=payload.top_k,
+        min_relevance=payload.min_relevance,
+        focus_entity_type=sess.focus_entity_type,
+        focus_entity_id=sess.focus_entity_id,
+    )
+    citations = [_citation_from_chunk(c) for c in chunks]
+    yield f"event: citations\ndata: {json.dumps([c.model_dump() for c in citations])}\n\n"
+
+    started = time.perf_counter()
+    provider = build_llm_provider(settings, transport=llm_transport)
+    accumulated = ""
+    mode = "llm"
+    provider_name = provider.provider_name
+    model_name = provider.model_name
+    usage: dict[str, Any] = {}
+    grounding: dict[str, Any] = {
+        "valid_citation_ids": [],
+        "unknown_citation_ids": [],
+        "ungrounded_cves": [],
+        "ungrounded_attack_techniques": [],
+        "grounding_passed": True,
+    }
+    recs: list[dict[str, str]] = []
+
+    if not chunks:
+        accumulated = (
+            "### Insufficient Workspace Evidence\n\n"
+            "No indexed workspace evidence matched this query above the relevance threshold."
+        )
+        mode = "insufficient_evidence"
+        provider_name = "grounding_guard"
+        model_name = "deterministic"
+        grounding["grounding_passed"] = True
+    elif not provider.is_configured():
+        accumulated, recs = build_extractive_grounded_answer(
+            question=safe_q,
+            chunks=chunks,
+            provider_reason="OpenRouter API key not configured; extractive grounded synthesis",
+        )
+        _, grounding = verify_response_grounding(accumulated, chunks)
+        mode = "extractive_fallback"
+        model_name = "extractive-grounded-v1"
+        accumulated_was_streamed = False
+    else:
+        prior_msgs = list(
+            db.scalars(
+                select(AnalystMessage)
+                .where(
+                    AnalystMessage.session_id == sess.id,
+                    AnalystMessage.id != user_msg.id,
+                )
+                .order_by(AnalystMessage.created_at.asc())
+            ).all()
+        )
+        history_pairs = [(m.role, m.content) for m in prior_msgs[-6:]]
+        prompt_messages = build_analyst_messages(
+            question=safe_q,
+            chunks=chunks,
+            history=history_pairs,
+        )
+        try:
+            sentence_buffer = ""
+            async for token in provider.stream_generate(
+                prompt_messages,
+                max_tokens=settings.llm_max_tokens,
+                temperature=settings.llm_temperature,
+            ):
+                if is_disconnected is not None:
+                    try:
+                        if await is_disconnected():
+                            yield 'event: cancelled\ndata: {"cancelled":true}\n\n'
+                            break
+                    except TypeError:
+                        if is_disconnected():
+                            yield 'event: cancelled\ndata: {"cancelled":true}\n\n'
+                            break
+                sentence_buffer += token
+                while any(marker in sentence_buffer for marker in ("\n", ".", "!", "?")):
+                    cut_positions = [
+                        sentence_buffer.find(marker)
+                        for marker in ("\n", ".", "!", "?")
+                        if marker in sentence_buffer
+                    ]
+                    cut = min(cut_positions) + 1
+                    segment = sentence_buffer[:cut]
+                    sentence_buffer = sentence_buffer[cut:]
+                    audited_segment, segment_grounding = verify_response_grounding(segment, chunks)
+                    if segment_grounding.get("grounding_passed"):
+                        accumulated += audited_segment
+                        yield f"event: token\ndata: {json.dumps({'delta': audited_segment})}\n\n"
+                    else:
+                        accumulated += audited_segment
+            if sentence_buffer:
+                audited_tail, tail_grounding = verify_response_grounding(sentence_buffer, chunks)
+                if tail_grounding.get("grounding_passed"):
+                    accumulated += audited_tail
+                    yield f"event: token\ndata: {json.dumps({'delta': audited_tail})}\n\n"
+                else:
+                    accumulated += audited_tail
+        except LLMProviderError as exc:
+            accumulated, recs = build_extractive_grounded_answer(
+                question=safe_q,
+                chunks=chunks,
+                provider_reason=f"Provider fallback: {exc}",
+            )
+            _, grounding = verify_response_grounding(accumulated, chunks)
+            mode = "extractive_fallback"
+            model_name = "extractive-grounded-v1"
+            yield f"event: fallback\ndata: {json.dumps({'message': str(exc)})}\n\n"
+            for idx in range(0, len(accumulated), 180):
+                delta = accumulated[idx : idx + 180]
+                yield f"event: token\ndata: {json.dumps({'delta': delta})}\n\n"
+            accumulated_was_streamed = True
+
+    if mode in ("insufficient_evidence", "extractive_fallback") and not accumulated_was_streamed:
+        for idx in range(0, len(accumulated), 180):
+            yield f"event: token\ndata: {json.dumps({'delta': accumulated[idx : idx + 180]})}\n\n"
+
+    if accumulated:
+        audited_text, grounding = verify_response_grounding(accumulated, chunks)
+        accumulated = audited_text
+
+    recs = recs or _extract_recommendations(accumulated, chunks)
+    asst_msg = AnalystMessage(
+        workspace_id=workspace_id,
+        session_id=sess.id,
+        role="assistant",
+        content=accumulated,
+        response_mode=mode,
+        provider_name=provider_name,
+        model_name=model_name,
+        citations_json=[c.model_dump() for c in citations],
+        grounding_summary_json=grounding,
+        recommendations_json=recs,
+        confidence=(
+            round(min(0.95, max(0.25, max(c.relevance_score for c in chunks)))) if chunks else 0.0
+        ),
+        latency_ms=round((time.perf_counter() - started) * 1000),
+        token_usage_json=usage,
+    )
+    db.add(asst_msg)
+    sess.summary_text = f"Latest query: {safe_q[:140]} ({len(citations)} citation(s), {mode})"
+    db.flush()
+    record_audit_event(
+        db,
+        action="analyst.question.answered",
+        resource_type="analyst_session",
+        resource_id=str(sess.id),
+        outcome="success",
+        workspace_id=workspace_id,
         actor_user_id=actor_user_id,
         actor_email=actor_email,
-        payload=payload,
-        llm_transport=llm_transport,
+        metadata={
+            "response_mode": mode,
+            "citations_count": len(citations),
+            "grounding_passed": grounding.get("grounding_passed"),
+            "streaming": True,
+        },
         ip_address=ip_address,
+        commit=True,
     )
-    cit_payload = json.dumps([c.model_dump() for c in result.retrieved_citations])
-    yield f"event: citations\ndata: {cit_payload}\n\n"
-
-    text = result.assistant_message.content
-    step = 180
-    for idx in range(0, len(text), step):
-        yield f"event: token\ndata: {json.dumps({'delta': text[idx : idx + step]})}\n\n"
-
-    done_payload = result.model_dump(mode="json")
+    db.refresh(asst_msg)
+    done_payload = {
+        "session": AnalystSessionOut.model_validate(sess).model_dump(mode="json"),
+        "assistant_message": AnalystMessageOut.model_validate(asst_msg).model_dump(mode="json"),
+        "retrieved_citations": [c.model_dump() for c in citations],
+    }
     yield f"event: done\ndata: {json.dumps(done_payload)}\n\n"

@@ -58,6 +58,85 @@ export interface RequestOptions extends RequestInit {
   json?: unknown;
 }
 
+export async function streamApiRequest(
+  path: string,
+  options: {
+    method?: string;
+    json?: unknown;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    onEvent: (event: string, data: unknown) => void;
+  },
+): Promise<void> {
+  const {
+    method = "POST",
+    json,
+    timeoutMs = 45000,
+    signal,
+    onEvent,
+  } = options;
+  const execute = async (tokenOverride?: string | null) => {
+    const headers = new Headers({ Accept: "text/event-stream", "Content-Type": "application/json" });
+    const token = tokenOverride ?? accessTokenProvider?.() ?? null;
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(`${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`, {
+      method,
+      credentials: "include",
+      signal,
+      headers,
+      body: json !== undefined ? JSON.stringify(json) : undefined,
+    });
+  };
+
+  let response = await execute();
+  if (response.status === 401 && refreshHandler) {
+    const renewed = await refreshHandler();
+    if (renewed) response = await execute(renewed);
+  }
+  if (!response.ok || !response.body) {
+    throw new ApiClientError(
+      `Streaming request failed with status ${response.status}.`,
+      { status: response.status, code: `http_${response.status}` },
+    );
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let timedOut = false;
+  const timeout = window.setTimeout(() => timedOut = true, timeoutMs);
+
+  try {
+    while (true) {
+      if (timedOut) throw new ApiClientError("Streaming request timed out.", { status: 0, code: "request_timeout" });
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let separator = buffer.indexOf("\n\n");
+      while (separator >= 0) {
+        const frame = buffer.slice(0, separator);
+        buffer = buffer.slice(separator + 2);
+        let event = "message";
+        let data = "";
+        for (const line of frame.split("\n")) {
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          if (line.startsWith("data:")) data += `${line.slice(5).trim()}\n`;
+        }
+        if (data) {
+          try {
+            onEvent(event, JSON.parse(data.trim()));
+          } catch {
+            onEvent(event, data.trim());
+          }
+        }
+        separator = buffer.indexOf("\n\n");
+      }
+    }
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},

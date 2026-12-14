@@ -181,6 +181,16 @@ function setupFetchMock() {
         headers: { "content-type": "application/json" },
       });
     }
+    if (url.endsWith("/analyst/sessions/sess-1/ask/stream") && method === "POST") {
+      const sse =
+        'event: citations\ndata: [{"citation_id":"VUL-abc12345","source_type":"vulnerability","source_id":"vuln-1","title":"CVE-2021-44228 Log4Shell","relevance_score":0.94,"is_verified_fact":true,"snippet":"Log4Shell evidence","route_path":"/vulnerabilities/vuln-1","injection_sanitized":false}]\n\n' +
+        'event: token\ndata: {"delta":"### Verified Evidence\\n- **[VUL-abc12345] CVE-2021-44228**"}\n\n' +
+        'event: done\ndata: {"assistant_message":{"response_mode":"extractive_fallback","citations_json":[]},"retrieved_citations":[]}\n\n';
+      return new Response(sse, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
+    }
     if (url.endsWith("/analyst/sessions/sess-1/ask") && method === "POST") {
       const asstMsg = {
         id: "m-2",

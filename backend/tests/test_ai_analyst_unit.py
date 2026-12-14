@@ -1,6 +1,7 @@
 """Unit tests for Phase 8 prompt-injection defense, grounding audit, LLM client, & STIX."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -66,7 +67,7 @@ def test_grounding_auditor_flags_hallucinated_citations_cves_and_techniques() ->
     assert summary["unknown_citation_ids"] == ["VUL-fake99"]
     assert summary["ungrounded_cves"] == ["CVE-2099-9999"]
     assert summary["ungrounded_attack_techniques"] == ["T1003"]
-    assert "[UNVERIFIED_REF]" in audited
+    assert "Grounding Audit Notice" in audited
     assert "Grounding Audit Notice" in audited
 
     fallback_text, recs = build_extractive_grounded_answer(
@@ -172,3 +173,157 @@ def test_stix_threat_context_extraction_and_celery_registration() -> None:
 
     assert "aegisgraph.run_intel_correlation" in celery_app.tasks
     assert "aegisgraph.reindex_knowledge" in celery_app.tasks
+
+
+def test_gemini_and_ollama_provider_normalization_and_streaming() -> None:
+    def gemini_handler(request: httpx.Request) -> httpx.Response:
+        if "streamGenerateContent" in str(request.url):
+            return httpx.Response(
+                200,
+                text='{"candidates":[{"content":{"parts":[{"text":"Supported "}]}}]}\n'
+                '{"candidates":[{"content":{"parts":[{"text":"finding [VUL-gemini]."}]}}]}',
+            )
+        return httpx.Response(
+            200,
+            json={
+                "modelVersion": "gemini-test",
+                "candidates": [{"content": {"parts": [{"text": "Gemini answer [VUL-gemini]."}]}}],
+                "usageMetadata": {
+                    "promptTokenCount": 10,
+                    "candidatesTokenCount": 5,
+                    "totalTokenCount": 15,
+                },
+            },
+        )
+
+    gemini_settings = Settings(
+        app_env="test",
+        llm_provider="gemini",
+        gemini_api_key="gemini-test-key",
+        gemini_base_url="https://generativelanguage.googleapis.test",
+        llm_model="gemini-test-model",
+    )
+    gemini = build_llm_provider(
+        gemini_settings,
+        transport=httpx.MockTransport(gemini_handler),
+    )
+    gemini_result = asyncio.run(
+        gemini.generate(
+            [{"role": "user", "content": "Summarize evidence"}],
+            max_tokens=200,
+            temperature=0.1,
+        )
+    )
+    assert gemini_result.provider_name == "gemini"
+    assert "[VUL-gemini]" in gemini_result.content
+
+    async def collect_gemini() -> list[str]:
+        return [
+            token
+            async for token in gemini.stream_generate(
+                [{"role": "user", "content": "Stream evidence"}],
+                max_tokens=200,
+                temperature=0.1,
+            )
+        ]
+
+    assert "".join(asyncio.run(collect_gemini())).startswith("Supported")
+
+    def ollama_handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url).endswith("/api/chat")
+        payload = json.loads(request.content)
+        if payload.get("stream") is True:
+            return httpx.Response(
+                200,
+                text=(
+                    '{"message":{"content":"Local "}}\n'
+                    '{"message":{"content":"answer [VUL-local]."}}\n'
+                ),
+            )
+        return httpx.Response(
+            200,
+            json={
+                "model": "qwen-test",
+                "message": {"content": "Ollama answer [VUL-local]."},
+                "prompt_eval_count": 8,
+                "eval_count": 4,
+            },
+        )
+
+    ollama_settings = Settings(
+        app_env="test",
+        llm_provider="ollama",
+        ollama_base_url="http://ollama.test:11434",
+        llm_model="qwen-test",
+    )
+    ollama = build_llm_provider(
+        ollama_settings,
+        transport=httpx.MockTransport(ollama_handler),
+    )
+    ollama_result = asyncio.run(
+        ollama.generate(
+            [{"role": "user", "content": "Summarize evidence"}],
+            max_tokens=200,
+            temperature=0.1,
+        )
+    )
+    assert ollama_result.provider_name == "ollama"
+    assert "[VUL-local]" in ollama_result.content
+
+    async def collect_ollama() -> list[str]:
+        return [
+            token
+            async for token in ollama.stream_generate(
+                [{"role": "user", "content": "Stream evidence"}],
+                max_tokens=200,
+                temperature=0.1,
+            )
+        ]
+
+    assert "".join(asyncio.run(collect_ollama())).startswith("Local")
+
+
+def test_claim_level_grounding_rejects_supported_mixed_and_fabricated_claims() -> None:
+    chunk = RetrievedChunk(
+        citation_id="VUL-real01",
+        source_type="vulnerability",
+        source_id="v1",
+        title="CVE-2021-44228 Log4j",
+        chunk_text="Apache Log4j2 JNDI flaw CVE-2021-44228 mapped to T1190.",
+        relevance_score=0.92,
+        is_verified_fact=True,
+        metadata={},
+    )
+
+    supported, supported_summary = verify_response_grounding(
+        "CVE-2021-44228 affects the gateway [VUL-real01].",
+        [chunk],
+    )
+    assert supported_summary["grounding_passed"] is True
+    assert "[VUL-real01]" in supported
+
+    unsupported, unsupported_summary = verify_response_grounding(
+        "The gateway is compromised and attackers have shell access.",
+        [chunk],
+    )
+    assert unsupported_summary["grounding_passed"] is False
+    assert unsupported_summary["unsupported_claim_count"] >= 1
+    assert "Insufficient Evidence Notice" in unsupported
+
+    fabricated, fabricated_summary = verify_response_grounding(
+        "CVE-2099-9999 is critical [VUL-fake99]. T1003 affects the host.",
+        [chunk],
+    )
+    assert fabricated_summary["grounding_passed"] is False
+    assert fabricated_summary["unknown_citation_ids"] == ["VUL-fake99"]
+    assert fabricated_summary["ungrounded_cves"] == ["CVE-2099-9999"]
+    assert fabricated_summary["ungrounded_attack_techniques"] == ["T1003"]
+
+    mixed, mixed_summary = verify_response_grounding(
+        "CVE-2021-44228 affects the gateway [VUL-real01]. "
+        "The server is definitely breached and an attacker has root.",
+        [chunk],
+    )
+    assert "[VUL-real01]" in mixed
+    assert "definitely breached" not in mixed
+    assert mixed_summary["grounding_passed"] is False

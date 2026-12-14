@@ -78,7 +78,7 @@ def verify_response_grounding(
     response_text: str,
     chunks: list[RetrievedChunk],
 ) -> tuple[str, dict[str, Any]]:
-    """Audit LLM output for valid citation IDs and ungrounded CVE/ATT&CK hallucinations."""
+    """Audit claim-level grounding and remove unsupported factual statements."""
     allowed_citations = {c.citation_id for c in chunks}
     allowed_corpus = " ".join(f"{c.title} {c.chunk_text}" for c in chunks).upper()
 
@@ -93,6 +93,79 @@ def verify_response_grounding(
     ungrounded_techs = sorted(t for t in mentioned_techs if t not in allowed_corpus)
 
     sanitized_text, inj_in_output = sanitize_untrusted_text(response_text, max_len=6000)
+    unsupported_lines: list[str] = []
+    retained_lines: list[str] = []
+    factual_markers = (
+        "is ",
+        "are ",
+        "has ",
+        "have ",
+        "affects ",
+        "exposes ",
+        "critical",
+        "high risk",
+        "vulnerable",
+        "breach",
+        "explo",
+        "comprom",
+        "attacker",
+        "threat actor",
+        "uses ",
+        "mapped ",
+    )
+    structural_prefixes = (
+        "### ",
+        "## ",
+        "> ",
+        "- ",
+        "* ",
+        "1.",
+        "2.",
+        "3.",
+        "4.",
+    )
+    for raw_line in sanitized_text.splitlines():
+        if not raw_line.strip():
+            retained_lines.append(raw_line)
+            continue
+        segments = re.split(r"(?<=[.!?])\s+", raw_line.strip())
+        retained_segments: list[str] = []
+        for line in segments:
+            if not line:
+                continue
+            lower = line.lower()
+            is_structural = line.startswith(structural_prefixes)
+            is_uncertainty_or_advisory = (
+                "uncertainty" in lower
+                or "missing evidence" in lower
+                or "recommend" in lower
+                or "review " in lower
+                or "prioritize " in lower
+                or "mitigate " in lower
+                or "not executed" in lower
+            )
+            line_citations = set(CITATION_TAG_RE.findall(line))
+            has_valid_line_citation = bool(line_citations & allowed_citations)
+            is_substantive = any(marker in f" {lower} " for marker in factual_markers)
+            if (
+                is_substantive
+                and not is_structural
+                and not is_uncertainty_or_advisory
+                and not has_valid_line_citation
+            ):
+                unsupported_lines.append(line[:180])
+                continue
+            retained_segments.append(line)
+        if retained_segments:
+            prefix = " " if raw_line.startswith((" ", "\t")) else ""
+            retained_lines.append(prefix + " ".join(retained_segments))
+
+    sanitized_text = "\n".join(retained_lines).strip()
+    if unsupported_lines:
+        sanitized_text += (
+            "\n\n> **Insufficient Evidence Notice:** Unsupported factual statement(s) "
+            "were removed because they could not be tied to a retrieved workspace citation."
+        )
 
     if unknown_citations or ungrounded_cves or ungrounded_techs:
         warnings: list[str] = []
@@ -104,17 +177,19 @@ def verify_response_grounding(
             warnings.append(f"ungrounded CVE mention(s): {', '.join(ungrounded_cves)}")
         if ungrounded_techs:
             warnings.append(f"ungrounded ATT&CK mention(s): {', '.join(ungrounded_techs)}")
-        sanitized_text += (
-            "\n\n> **Grounding Audit Notice:** " + "; ".join(warnings) + "."
-        )
+        sanitized_text += "\n\n> **Grounding Audit Notice:** " + "; ".join(warnings) + "."
 
     summary = {
         "valid_citation_ids": valid_citations,
         "unknown_citation_ids": unknown_citations,
         "ungrounded_cves": ungrounded_cves,
         "ungrounded_attack_techniques": ungrounded_techs,
+        "unsupported_claim_count": len(unsupported_lines),
+        "unsupported_claims_removed": unsupported_lines,
         "output_sanitized": inj_in_output,
-        "grounding_passed": not (unknown_citations or ungrounded_cves or ungrounded_techs),
+        "grounding_passed": not (
+            unknown_citations or ungrounded_cves or ungrounded_techs or unsupported_lines
+        ),
     }
     return sanitized_text, summary
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, CheckCircle2, Link2, ShieldAlert } from "lucide-react";
+import { AlertCircle, ArrowLeft, Bot, CheckCircle2, Link2, ShieldAlert } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   Bar,
@@ -119,12 +119,20 @@ export function DetectionDetailPage() {
           tone: detail.is_synthetic_demo ? "info" : "medium",
         }}
         actions={
-          <Link to="/ml-analytics">
-            <Button variant="secondary" size="sm">
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Explorer
-            </Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/analyst?focus_type=detection&focus_id=${detail.id}`}>
+              <Button variant="primary" size="sm">
+                <Bot className="h-3.5 w-3.5" />
+                Explain with AI
+              </Button>
+            </Link>
+            <Link to="/ml-analytics">
+              <Button variant="secondary" size="sm">
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Explorer
+              </Button>
+            </Link>
+          </div>
         }
       />
 

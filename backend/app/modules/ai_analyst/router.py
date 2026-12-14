@@ -328,6 +328,7 @@ async def stream_analyst_route(
             actor_email=ctx.user.email,
             payload=payload,
             ip_address=get_client_ip(request),
+            is_disconnected=request.is_disconnected,
         ),
         media_type="text/event-stream",
     )

@@ -239,6 +239,12 @@ This log records phase completions, architectural decisions, database migrations
     - Post-generation `verify_response_grounding` strips unknown citations and flags ungrounded CVE/ATT&CK mentions. Added persistent `analyst_sessions` & `analyst_messages`, SSE streaming (`/ask/stream`), Markdown investigation export (`/export`), RBAC (`INTEL_CORRELATE_READ`, `INTEL_CORRELATE_MANAGE`, `ANALYST_READ`, `ANALYST_ASK`), Celery tasks (`aegisgraph.run_intel_correlation`, `aegisgraph.reindex_knowledge`), and audit logging.
   - **Frontend Screens (`frontend/src/features/intelligence/`, `frontend/src/features/analyst/`):**
     - Built `/intelligence` (`ThreatIntelligencePage`: correlation overview, feed freshness warnings, filters, status triage, evidence provenance inspector, and "Investigate with AI" handoff) and `/analyst` (`AiAnalystPage`: persistent session sidebar, starter prompts, Markdown export, response mode & citation audit badges, clickable citations, and Retrieved Evidence inspector), preserving the hybrid visual system.
+  - **Phase 8 Completion (`llm_client.py`, `prompts.py`, `service.py`, detail-page actions):**
+    - Added explicit Gemini and Ollama provider adapters with mocked normalization/streaming coverage, while retaining OpenRouter and OpenAI-compatible support.
+    - Replaced simulated SSE chunks with provider-level token streaming. SSE now emits citations, tokens, fallback, cancellation, and completion events; partial and completed answers remain persisted as workspace-scoped analyst messages.
+    - Added claim-level grounding enforcement that removes unsupported factual sentences, audits fabricated citations/CVE/ATT&CK references, and preserves insufficient-evidence and extractive-fallback responses.
+    - Added entity-aware "Explain with AI" handoffs for findings, vulnerabilities, attack paths, and ML detections.
+    - Added synchronous and asynchronous knowledge-reindex initiation/completion/failure audit events with retry metadata.
 - **Database Migration:** `0008_intel_correl_ai_analyst` (`intel_threat_contexts`, `correlation_sync_runs`, `threat_correlations`, `knowledge_embeddings` + HNSW index, `analyst_sessions`, `analyst_messages`), verified downgrade to `0007_ml_threat_detection` and upgrade to `head`.
 - **Verification Results (2026-12-12):**
   - Backend `ruff check app tests`: passed (`0` errors).

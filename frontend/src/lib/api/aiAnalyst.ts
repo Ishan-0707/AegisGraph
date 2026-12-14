@@ -1,4 +1,4 @@
-import { apiRequest, getApiBaseUrl } from "./client";
+import { apiRequest, getApiBaseUrl, streamApiRequest } from "./client";
 
 export type CorrelationStatus = "active" | "acknowledged" | "mitigated" | "dismissed";
 export type EvidenceClassification =
@@ -274,4 +274,24 @@ export async function askAnalystQuestionApi(
 
 export function getExportSessionUrl(workspaceId: string, sessionId: string): string {
   return `${getApiBaseUrl()}/api/v1/workspaces/${workspaceId}/analyst/sessions/${sessionId}/export`;
+}
+
+export async function streamAnalystQuestionApi(
+  workspaceId: string,
+  sessionId: string,
+  payload: { question: string; top_k?: number; min_relevance?: number },
+  handlers: {
+    signal?: AbortSignal;
+    onEvent: (event: string, data: unknown) => void;
+  },
+): Promise<void> {
+  await streamApiRequest(
+    `/api/v1/workspaces/${workspaceId}/analyst/sessions/${sessionId}/ask/stream`,
+    {
+      json: payload,
+      signal: handlers.signal,
+      onEvent: handlers.onEvent,
+      timeoutMs: 45000,
+    },
+  );
 }

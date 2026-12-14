@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Bot,
+  Ban,
   Database,
   Download,
   MessageSquarePlus,
@@ -21,13 +22,13 @@ import {
 } from "@/design-system/components";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
-  askAnalystQuestionApi,
   createAnalystSession,
   fetchAnalystSessionDetail,
   fetchAnalystSessions,
   fetchKnowledgeStatus,
   getExportSessionUrl,
   reindexKnowledgeBase,
+  streamAnalystQuestionApi,
   type AnalystCitation,
   type AnalystSessionDetail,
   type AnalystSessionItem,
@@ -58,6 +59,8 @@ export function AiAnalystPage() {
   const [isReindexing, setIsReindexing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [streamedContent, setStreamedContent] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadWorkspaceAnalyst = useCallback(async () => {
     if (!wsId) return;
@@ -172,6 +175,7 @@ export function AiAnalystPage() {
     if (!wsId || !trimmed || !canAsk) return;
     setIsAsking(true);
     setError(null);
+    setStreamedContent("");
     try {
       let targetSessionId = activeSession?.id;
       if (!targetSessionId) {
@@ -185,15 +189,43 @@ export function AiAnalystPage() {
         setSessions((prev) => [created, ...prev]);
         targetSessionId = created.id;
       }
-      const res = await askAnalystQuestionApi(wsId, targetSessionId, { question: trimmed });
-      setQuestion("");
+      const controller = new AbortController();
+      abortRef.current = controller;
+      await streamAnalystQuestionApi(
+        wsId,
+        targetSessionId,
+        { question: trimmed },
+        {
+          signal: controller.signal,
+          onEvent: (event, data) => {
+            if (event === "token") {
+              const payload = data as { delta?: string };
+              if (payload.delta) {
+                setStreamedContent((prev) => prev + payload.delta);
+              }
+            } else if (event === "citations") {
+              setInspectedCitations(data as AnalystCitation[]);
+            } else if (event === "error") {
+              const payload = data as { message?: string };
+              setError(payload.message ?? "Analyst streaming failed.");
+            } else if (event === "done") {
+              setQuestion("");
+            }
+          },
+        },
+      );
+      abortRef.current = null;
       const updatedDetail = await fetchAnalystSessionDetail(wsId, targetSessionId);
       setActiveSession(updatedDetail);
-      setInspectedCitations(res.retrieved_citations);
+      setStreamedContent("");
       const st = await fetchKnowledgeStatus(wsId);
       setStatusInfo(st);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Failed to query AI Analyst");
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setNotice("Analyst response cancelled.");
+      } else {
+        setError(err instanceof ApiClientError ? err.message : "Failed to query AI Analyst");
+      }
     } finally {
       setIsAsking(false);
     }
@@ -394,6 +426,14 @@ export function AiAnalystPage() {
                     </div>
                   ))
                 )}
+                {streamedContent && (
+                  <div className="rounded-xl border border-accent-primary/30 bg-surface p-3.5 text-xs">
+                    <div className="mb-2 font-semibold text-text-primary">AegisGraph AI Analyst</div>
+                    <div className="whitespace-pre-wrap leading-relaxed text-text-secondary">
+                      {streamedContent}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <form onSubmit={handleFormSubmit} className="space-y-2 border-t border-border-subtle pt-3">
@@ -419,10 +459,23 @@ export function AiAnalystPage() {
                       ? `${statusInfo.total_indexed_chunks} pgvector chunk(s) · ${statusInfo.embedding_model}`
                       : ""}
                   </span>
-                  <Button type="submit" variant="primary" size="sm" disabled={!canAsk || isAsking}>
-                    <Send className="h-3.5 w-3.5" />
-                    {isAsking ? "Investigating..." : "Ask Analyst"}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    {isAsking && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => abortRef.current?.abort()}
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                        Cancel
+                      </Button>
+                    )}
+                    <Button type="submit" variant="primary" size="sm" disabled={!canAsk || isAsking}>
+                      <Send className="h-3.5 w-3.5" />
+                      {isAsking ? "Investigating..." : "Ask Analyst"}
+                    </Button>
+                  </div>
                 </div>
               </form>
             </div>

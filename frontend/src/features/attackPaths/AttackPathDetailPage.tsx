@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Bot,
   ExternalLink,
   GitBranch,
   Layers,
@@ -233,7 +234,13 @@ export function AttackPathDetailPage() {
           tone: riskTone(detail.risk_level),
         }}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to={`/analyst?focus_type=attack_path&focus_id=${detail.id}`}>
+              <Button size="sm" variant="primary">
+                <Bot className="h-3.5 w-3.5" />
+                Explain with AI
+              </Button>
+            </Link>
             <Link to="/graph">
               <Button size="sm" variant="secondary">
                 <Network className="h-3.5 w-3.5" />
