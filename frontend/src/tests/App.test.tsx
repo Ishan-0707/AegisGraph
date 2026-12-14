@@ -194,7 +194,11 @@ describe("AegisGraph App Foundation & Auth Guard", () => {
         fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/api/v1/health")).length,
       ).toBeGreaterThan(healthRequestCount);
     });
-    expect(screen.getByText("Cybersecurity Intelligence")).toBeInTheDocument();
+    expect(screen.getAllByText("AegisGraph").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Cybersecurity Intelligence").length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector("aside")?.textContent).toContain("AegisGraph");
+    expect(document.querySelector("header")?.textContent).not.toContain("AegisGraph");
+    expect(document.querySelector("header")?.textContent).not.toContain("Cybersecurity Intelligence");
     expect(document.querySelector('header [data-testid="aegis-brand-mark"]')).toBeNull();
     expect(screen.queryByRole("button", { name: /theme|light/i })).not.toBeInTheDocument();
   });

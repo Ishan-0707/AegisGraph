@@ -17,9 +17,17 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   const rail = (
     <div className="flex h-full flex-col bg-chrome-bg text-chrome-text">
-      <div className="flex h-[68px] w-full shrink-0 items-center justify-center border-b border-chrome-border">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-300/20 bg-emerald-400/10 text-accent-primary">
+      <div className="flex h-[68px] w-full shrink-0 items-center border-b border-chrome-border px-6">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-300/20 bg-emerald-400/10 text-accent-primary">
           <BrandMark className="h-6 w-6" />
+        </div>
+        <div className="ml-3 min-w-0 leading-tight">
+          <div className="truncate text-sm font-semibold tracking-[-0.01em] text-chrome-text">
+            AegisGraph
+          </div>
+          <div className="mt-0.5 truncate text-[10px] font-medium text-chrome-text-muted">
+            Cybersecurity Intelligence
+          </div>
         </div>
         <button
           type="button"

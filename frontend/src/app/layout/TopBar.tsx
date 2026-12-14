@@ -76,13 +76,6 @@ export function TopBar(props: TopBarProps) {
         <Menu className="h-4 w-4" />
       </button>
 
-      <div className="hidden min-w-[205px] shrink-0 items-center gap-2.5 sm:flex">
-        <div className="min-w-0">
-          <div className="font-display text-[15px] font-semibold tracking-tight text-chrome-text">AegisGraph</div>
-          <div className="text-[10px] tracking-wide text-chrome-text-muted">Cybersecurity Intelligence</div>
-        </div>
-      </div>
-
       <form onSubmit={submitSearch} className="relative min-w-[110px] max-w-[500px] flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-chrome-text-muted" />
         <input
