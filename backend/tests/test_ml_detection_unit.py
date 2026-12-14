@@ -3,6 +3,8 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 
@@ -19,7 +21,8 @@ from app.modules.ml_detection.pytorch_models import (
     score_pytorch_checkpoint,
     train_pytorch_autoencoder,
 )
-from app.modules.ml_detection.service import _sanitize_payload
+from app.modules.ml_detection.schemas import RunDetectionRequest
+from app.modules.ml_detection.service import _sanitize_payload, execute_threat_detection
 from app.modules.ml_detection.sklearn_models import (
     score_sklearn_artifact,
     train_isolation_forest,
@@ -181,3 +184,88 @@ def test_payload_sanitization_and_celery_registration() -> None:
 
     assert "aegisgraph.run_ml_training" in celery_app.tasks
     assert "aegisgraph.run_ml_detection" in celery_app.tasks
+
+
+def test_detection_keeps_calibrated_probability_separate_from_anomaly_score(
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    workspace_id = uuid.uuid4()
+    model_rows = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            model_name="Anomaly model",
+            model_family="isolation_forest",
+            version_tag="if-test",
+            framework="scikit-learn",
+            artifact_filename="anomaly.pkl",
+        ),
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            model_name="Calibrated model",
+            model_family="hist_gradient_boosting",
+            version_tag="hgb-test",
+            framework="scikit-learn",
+            artifact_filename="probability.pkl",
+        ),
+    ]
+    events = [
+        SimpleNamespace(
+            id=uuid.uuid4(),
+            workspace_id=workspace_id,
+            asset_id=None,
+            event_source="api",
+            event_type="api.request",
+            actor_identifier="service",
+            source_ip=None,
+            target_resource="/health",
+            action="read",
+            outcome="success",
+            severity_hint="info",
+            is_synthetic=False,
+            label=None,
+            event_timestamp=datetime(2026, 12, 1, 10, i, tzinfo=UTC),
+        )
+        for i in range(5)
+    ]
+
+    def row_result(values):
+        return SimpleNamespace(all=lambda: values)
+
+    db = Mock()
+    db.scalars.side_effect = [row_result(rows) for rows in (model_rows, events, [], [], [])]
+    db.scalar.return_value = None
+
+    for model in model_rows:
+        (tmp_path / model.artifact_filename).write_bytes(b"test artifact")
+
+    def fake_score(artifact_path, features):
+        is_probability = artifact_path.name == "probability.pkl"
+        score = 0.95 if is_probability else 0.4
+        kind = "calibrated_probability" if is_probability else "unsupervised_anomaly"
+        return (
+            np.full(len(features), score, dtype=np.float32),
+            np.zeros_like(features),
+            kind,
+        )
+
+    monkeypatch.setattr(
+        "app.modules.ml_detection.service._resolve_model_artifact_path",
+        lambda filename, allow_create=False: tmp_path / filename,
+    )
+    monkeypatch.setattr("app.modules.ml_detection.service.score_sklearn_artifact", fake_score)
+
+    result = execute_threat_detection(
+        db,
+        workspace_id=workspace_id,
+        request=RunDetectionRequest(
+            max_events=10,
+            anomaly_threshold=0.62,
+            probability_threshold=0.55,
+        ),
+    )
+
+    detection = db.add.call_args.args[0]
+    assert result.detections_created == 1
+    assert detection.calibrated_probability == 0.95
+    assert detection.anomaly_score == 0.4

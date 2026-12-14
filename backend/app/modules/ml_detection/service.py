@@ -1001,7 +1001,14 @@ def execute_threat_detection(
             reverse=True,
         )
         lead_model, lead_score, lead_contrib, lead_kind = flagged[0]
-        max_anom = max(float(s) for _, s, _, _ in flagged)
+        max_anomaly_score = max(
+            (
+                float(scores[row_idx])
+                for _, scores, _, scoring_kind in model_outputs
+                if scoring_kind == "unsupervised_anomaly"
+            ),
+            default=0.0,
+        )
 
         asset_obj = assets_by_id.get(ev.asset_id) if ev.asset_id else None
         crit_val = CRITICALITY_SCORES.get(asset_obj.criticality, 0.25) if asset_obj else 0.25
@@ -1086,7 +1093,7 @@ def execute_threat_detection(
             existing.occurrence_count += 1
             existing.last_detected_at = max(existing.last_detected_at, ev.event_timestamp)
             existing.model_version_id = lead_model.id
-            existing.anomaly_score = round(max_anom, 4)
+            existing.anomaly_score = round(max_anomaly_score, 4)
             existing.calibrated_probability = cal_prob
             existing.aegis_risk_score = aegis_risk
             existing.severity = severity
@@ -1111,7 +1118,7 @@ def execute_threat_detection(
                 detection_source=lead_model.model_family,
                 signal_kind=lead_kind,
                 severity=severity,
-                anomaly_score=round(max_anom, 4),
+                anomaly_score=round(max_anomaly_score, 4),
                 calibrated_probability=cal_prob,
                 aegis_risk_score=aegis_risk,
                 confidence=confidence,
