@@ -1,12 +1,17 @@
 """Application configuration powered by Pydantic v2 settings."""
 
+import ipaddress
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlparse
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 _DEV_DEFAULT_JWT_SECRET = "aegisgraph-local-dev-only-jwt-secret-change-in-prod-32bytes"
+_DEV_DEFAULT_DB_PASSWORD = "change_me_local_dev_only"
+_DISALLOWED_PROD_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
 
 
 class Settings(BaseSettings):
@@ -23,11 +28,18 @@ class Settings(BaseSettings):
     app_env: Literal["development", "staging", "production", "test"] = "development"
     app_version: str = Field(default="0.1.0", min_length=1)
     api_v1_prefix: str = Field(default="/api/v1")
+    api_docs_enabled: bool | None = None
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
+    trusted_hosts: list[str] = Field(
+        default_factory=lambda: ["localhost", "127.0.0.1", "testserver", "backend"]
+    )
+    trusted_proxy_ips: list[str] = Field(default_factory=list)
+    auth_rate_limit_per_minute: int = Field(default=60, ge=1, le=1000)
+    mutation_rate_limit_per_minute: int = Field(default=60, ge=1, le=1000)
 
     database_url: str = Field(
         default="postgresql+psycopg://aegisgraph:change_me_local_dev_only@localhost:5434/aegisgraph"
@@ -138,15 +150,89 @@ class Settings(BaseSettings):
             raise ValueError("redis_url must use redis:// or rediss:// scheme")
         return cleaned
 
+    @property
+    def should_enable_api_docs(self) -> bool:
+        """Disable API docs by default in staging/production unless explicitly enabled."""
+        if self.api_docs_enabled is not None:
+            return self.api_docs_enabled
+        return self.app_env in ("development", "test")
+
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        """Disallow default JWT secret and dev-only auth outside dev/test environments."""
+        """Enforce hardened secret, network, cookie, and allowlist settings outside dev/test."""
+        if self.cookie_samesite == "none" and not self.cookie_secure:
+            raise ValueError("COOKIE_SECURE must be true when COOKIE_SAMESITE='none'")
+
         if self.app_env in ("staging", "production"):
-            if self.jwt_secret_key == _DEV_DEFAULT_JWT_SECRET:
-                raise ValueError("JWT_SECRET_KEY must be explicitly set in staging/production")
+            trimmed_jwt = self.jwt_secret_key.strip()
+            if (
+                trimmed_jwt == _DEV_DEFAULT_JWT_SECRET
+                or len(trimmed_jwt) < 32
+                or len(set(trimmed_jwt)) < 10
+            ):
+                raise ValueError("JWT_SECRET_KEY must be strong and explicitly set in staging/prod")
             if self.dev_auto_login_enabled or self.demo_seed_enabled:
                 raise ValueError(
                     "DEV_AUTO_LOGIN_ENABLED and DEMO_SEED_ENABLED must be false in "
+                    "staging/production"
+                )
+            if not self.cookie_secure:
+                raise ValueError("COOKIE_SECURE must be true in staging/production")
+            if self.access_token_expire_minutes > 60:
+                raise ValueError(
+                    "ACCESS_TOKEN_EXPIRE_MINUTES must not exceed 60 in staging/production"
+                )
+
+            parsed_db = make_url(self.database_url)
+            if not parsed_db.password or parsed_db.password == _DEV_DEFAULT_DB_PASSWORD:
+                raise ValueError(
+                    "DATABASE_URL must use non-default credentials in staging/production"
+                )
+
+            cleaned_cors = [origin.strip() for origin in self.cors_origins if origin.strip()]
+            if not cleaned_cors:
+                raise ValueError("CORS_ORIGINS must define explicit origins in staging/production")
+            for origin in cleaned_cors:
+                if "*" in origin:
+                    raise ValueError("Wildcard CORS origins are forbidden in staging/production")
+                parsed_origin = urlparse(origin)
+                origin_host = (parsed_origin.hostname or "").lower()
+                if parsed_origin.scheme not in ("http", "https") or not origin_host:
+                    raise ValueError(f"Invalid CORS origin '{origin}' in staging/production")
+                if self.app_env == "production" and parsed_origin.scheme != "https":
+                    raise ValueError("Production CORS_ORIGINS must use https:// scheme")
+                if origin_host in _DISALLOWED_PROD_HOSTS or origin_host.endswith(".localhost"):
+                    raise ValueError(
+                        "Localhost/loopback CORS origins are forbidden in staging/production"
+                    )
+
+            cleaned_repo_hosts = [h.strip().lower() for h in self.allowed_repo_hosts if h.strip()]
+            if not cleaned_repo_hosts:
+                raise ValueError(
+                    "ALLOWED_REPO_HOSTS must be configured and non-empty in staging/production"
+                )
+            for host in cleaned_repo_hosts:
+                if "*" in host or host in _DISALLOWED_PROD_HOSTS or host.endswith(
+                    (".local", ".internal", ".localhost")
+                ):
+                    raise ValueError(f"Invalid repository allowlist host '{host}'")
+                try:
+                    ip_obj = ipaddress.ip_address(host)
+                    if (
+                        ip_obj.is_private
+                        or ip_obj.is_loopback
+                        or ip_obj.is_link_local
+                        or not ip_obj.is_global
+                    ):
+                        raise ValueError(f"Non-public repository allowlist IP '{host}'")
+                except ValueError as exc:
+                    if "Non-public" in str(exc):
+                        raise
+
+            cleaned_trusted_hosts = [h.strip() for h in self.trusted_hosts if h.strip()]
+            if not cleaned_trusted_hosts or "*" in cleaned_trusted_hosts:
+                raise ValueError(
+                    "TRUSTED_HOSTS must be explicitly configured without wildcards in "
                     "staging/production"
                 )
         return self

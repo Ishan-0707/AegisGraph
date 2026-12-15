@@ -1,11 +1,14 @@
 """Authentication and current-user profile HTTP routes."""
 
+import uuid
+
 from fastapi import APIRouter, Body, Depends, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.database import get_db
+from app.core.rate_limit import enforce_rate_limit
 from app.modules.auth.dependencies import (
     bearer_scheme,
     get_client_ip,
@@ -68,11 +71,19 @@ def register(
     db: Session = Depends(get_db),
 ) -> AuthSessionResponse:
     settings: Settings = request.app.state.settings
+    client_ip = get_client_ip(request)
+    enforce_rate_limit(
+        settings,
+        bucket="auth_register",
+        subject=client_ip or "unknown",
+        limit=settings.auth_rate_limit_per_minute,
+        message="Too many registration attempts. Please retry shortly.",
+    )
     session_resp, raw_refresh = register_user(
         db,
         payload=payload,
         settings=settings,
-        ip_address=get_client_ip(request),
+        ip_address=client_ip,
     )
     _set_refresh_cookie(response, raw_refresh, settings)
     return session_resp
@@ -90,12 +101,20 @@ def login(
     db: Session = Depends(get_db),
 ) -> AuthSessionResponse:
     settings: Settings = request.app.state.settings
+    client_ip = get_client_ip(request)
+    enforce_rate_limit(
+        settings,
+        bucket="auth_login",
+        subject=client_ip or "unknown",
+        limit=settings.auth_rate_limit_per_minute,
+        message="Too many authentication attempts. Please retry shortly.",
+    )
     session_resp, raw_refresh = login_user(
         db,
         email=payload.email,
         password=payload.password,
         settings=settings,
-        ip_address=get_client_ip(request),
+        ip_address=client_ip,
     )
     _set_refresh_cookie(response, raw_refresh, settings)
     return session_resp
@@ -133,6 +152,14 @@ def refresh(
     db: Session = Depends(get_db),
 ) -> AuthSessionResponse:
     settings: Settings = request.app.state.settings
+    client_ip = get_client_ip(request)
+    enforce_rate_limit(
+        settings,
+        bucket="auth_refresh",
+        subject=client_ip or "unknown",
+        limit=settings.auth_rate_limit_per_minute * 2,
+        message="Too many token refresh attempts. Please retry shortly.",
+    )
     raw_refresh = (
         payload.refresh_token if payload and payload.refresh_token else None
     ) or request.cookies.get(settings.refresh_cookie_name)
@@ -140,7 +167,7 @@ def refresh(
         db,
         raw_refresh_token=raw_refresh,
         settings=settings,
-        ip_address=get_client_ip(request),
+        ip_address=client_ip,
     )
     _set_refresh_cookie(response, new_raw_refresh, settings)
     return session_resp
@@ -167,7 +194,7 @@ def logout(
                 expected_type="access",
                 settings=settings,
             )
-            current_user = db.get(User, decoded["sub"])
+            current_user = db.get(User, uuid.UUID(str(decoded["sub"])))
         except Exception:  # noqa: BLE001
             current_user = None
 

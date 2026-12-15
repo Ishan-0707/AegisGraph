@@ -5,7 +5,9 @@ import uuid
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.rate_limit import enforce_rate_limit
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
@@ -166,6 +168,15 @@ def train_ml_models_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.ML_OPERATE)),
 ) -> MLTrainingRunOut:
+    override = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(override, "settings", None)
+    settings = app_settings if isinstance(app_settings, Settings) else get_settings()
+    enforce_rate_limit(
+        settings,
+        bucket="ml_train",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+    )
     return trigger_ml_training(
         db,
         workspace_id=ctx.workspace.id,
@@ -214,6 +225,15 @@ def run_detection_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.ML_OPERATE)),
 ) -> RunDetectionResponse:
+    override = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(override, "settings", None)
+    settings = app_settings if isinstance(app_settings, Settings) else get_settings()
+    enforce_rate_limit(
+        settings,
+        bucket="ml_detect",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+    )
     return trigger_threat_detection(
         db,
         workspace_id=ctx.workspace.id,

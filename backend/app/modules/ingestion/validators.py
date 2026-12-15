@@ -5,11 +5,14 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import socket
 import tarfile
+import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import BinaryIO, Protocol
 from urllib.parse import urlparse
 
 from app.core.config import Settings
@@ -17,6 +20,7 @@ from app.core.exceptions import AppError
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _SAFE_GIT_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$")
+_STREAM_CHUNK_BYTES = 64 * 1024
 
 _DISALLOWED_BINARY_MAGIC = (
     b"\x7fELF",  # ELF executable
@@ -38,6 +42,42 @@ class ValidatedUpload:
     size_bytes: int
     sbom_format: str | None
     metadata: dict
+
+
+class AsyncChunkReader(Protocol):
+    """Minimal async chunk-reader interface compatible with FastAPI UploadFile."""
+
+    async def read(self, size: int = -1) -> bytes: ...
+
+
+@dataclass(slots=True)
+class StreamedIngestionTemp:
+    """Metadata for a size-bounded, incrementally hashed disk-spooled ingestion upload."""
+
+    temp_path: Path
+    safe_filename: str
+    sha256_hex: str
+    size_bytes: int
+
+
+def cleanup_temp_ingestion_file(temp_path: Path | None) -> None:
+    """Best-effort cleanup of temporary ingestion staging/destination files."""
+    if temp_path is None:
+        return
+    try:
+        temp_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _assert_not_binary_magic(header_prefix: bytes) -> None:
+    for magic in _DISALLOWED_BINARY_MAGIC:
+        if header_prefix.startswith(magic):
+            raise AppError(
+                "Compiled executable binaries are not permitted for ingestion.",
+                code="executable_upload_blocked",
+                status_code=422,
+            )
 
 
 def sanitize_filename(filename: str | None) -> str:
@@ -73,11 +113,9 @@ def _check_archive_member_path(member_name: str) -> PurePosixPath:
     return posix
 
 
-def _validate_zip_bytes(data: bytes, settings: Settings) -> dict:
-    from io import BytesIO
-
+def _validate_zip_stream(stream: BinaryIO, settings: Settings) -> dict:
     try:
-        with zipfile.ZipFile(BytesIO(data)) as zf:
+        with zipfile.ZipFile(stream) as zf:
             infos = zf.infolist()
             if len(infos) > settings.max_archive_files:
                 raise AppError(
@@ -85,11 +123,11 @@ def _validate_zip_bytes(data: bytes, settings: Settings) -> dict:
                     code="archive_limit_exceeded",
                     status_code=422,
                 )
-            total_uncompressed = 0
+            declared_uncompressed = 0
+            actual_uncompressed = 0
             file_count = 0
             for info in infos:
                 _check_archive_member_path(info.filename)
-                # Reject symlinks (POSIX mode 0o120000 stored in upper 16 bits of external_attr)
                 mode = (info.external_attr >> 16) & 0o170000
                 if mode == 0o120000:
                     raise AppError(
@@ -97,8 +135,8 @@ def _validate_zip_bytes(data: bytes, settings: Settings) -> dict:
                         code="unsafe_archive_symlink",
                         status_code=422,
                     )
-                total_uncompressed += info.file_size
-                if total_uncompressed > settings.max_archive_uncompressed_bytes:
+                declared_uncompressed += info.file_size
+                if declared_uncompressed > settings.max_archive_uncompressed_bytes:
                     raise AppError(
                         "Archive uncompressed size exceeds safety limit.",
                         code="archive_size_exceeded",
@@ -106,10 +144,22 @@ def _validate_zip_bytes(data: bytes, settings: Settings) -> dict:
                     )
                 if not info.is_dir():
                     file_count += 1
+                    with zf.open(info, "r") as src:
+                        while True:
+                            chunk = src.read(_STREAM_CHUNK_BYTES)
+                            if not chunk:
+                                break
+                            actual_uncompressed += len(chunk)
+                            if actual_uncompressed > settings.max_archive_uncompressed_bytes:
+                                raise AppError(
+                                    "Archive uncompressed size exceeds safety limit.",
+                                    code="archive_size_exceeded",
+                                    status_code=422,
+                                )
             return {
                 "archive_format": "zip",
                 "file_count": file_count,
-                "uncompressed_bytes": total_uncompressed,
+                "uncompressed_bytes": actual_uncompressed,
             }
     except zipfile.BadZipFile as exc:
         raise AppError(
@@ -119,11 +169,15 @@ def _validate_zip_bytes(data: bytes, settings: Settings) -> dict:
         ) from exc
 
 
-def _validate_tar_bytes(data: bytes, settings: Settings) -> dict:
+def _validate_zip_bytes(data: bytes, settings: Settings) -> dict:
     from io import BytesIO
 
+    return _validate_zip_stream(BytesIO(data), settings)
+
+
+def _validate_tar_stream(stream: BinaryIO, settings: Settings) -> dict:
     try:
-        with tarfile.open(fileobj=BytesIO(data), mode="r:*") as tf:
+        with tarfile.open(fileobj=stream, mode="r:*") as tf:
             members = tf.getmembers()
             if len(members) > settings.max_archive_files:
                 raise AppError(
@@ -131,7 +185,8 @@ def _validate_tar_bytes(data: bytes, settings: Settings) -> dict:
                     code="archive_limit_exceeded",
                     status_code=422,
                 )
-            total_uncompressed = 0
+            declared_uncompressed = 0
+            actual_uncompressed = 0
             file_count = 0
             for m in members:
                 _check_archive_member_path(m.name)
@@ -142,18 +197,32 @@ def _validate_tar_bytes(data: bytes, settings: Settings) -> dict:
                         status_code=422,
                     )
                 if m.isreg():
-                    total_uncompressed += m.size
+                    declared_uncompressed += m.size
                     file_count += 1
-                    if total_uncompressed > settings.max_archive_uncompressed_bytes:
+                    if declared_uncompressed > settings.max_archive_uncompressed_bytes:
                         raise AppError(
                             "Archive uncompressed size exceeds safety limit.",
                             code="archive_size_exceeded",
                             status_code=422,
                         )
+                    extracted = tf.extractfile(m)
+                    if extracted is not None:
+                        with extracted:
+                            while True:
+                                chunk = extracted.read(_STREAM_CHUNK_BYTES)
+                                if not chunk:
+                                    break
+                                actual_uncompressed += len(chunk)
+                                if actual_uncompressed > settings.max_archive_uncompressed_bytes:
+                                    raise AppError(
+                                        "Archive uncompressed size exceeds safety limit.",
+                                        code="archive_size_exceeded",
+                                        status_code=422,
+                                    )
             return {
                 "archive_format": "tar",
                 "file_count": file_count,
-                "uncompressed_bytes": total_uncompressed,
+                "uncompressed_bytes": actual_uncompressed,
             }
     except tarfile.TarError as exc:
         raise AppError(
@@ -161,6 +230,12 @@ def _validate_tar_bytes(data: bytes, settings: Settings) -> dict:
             code="invalid_archive",
             status_code=422,
         ) from exc
+
+
+def _validate_tar_bytes(data: bytes, settings: Settings) -> dict:
+    from io import BytesIO
+
+    return _validate_tar_stream(BytesIO(data), settings)
 
 
 def detect_sbom_or_report_format(
@@ -243,13 +318,7 @@ def validate_and_classify_upload(
             status_code=413,
         )
 
-    for magic in _DISALLOWED_BINARY_MAGIC:
-        if raw_bytes.startswith(magic):
-            raise AppError(
-                "Compiled executable binaries are not permitted for ingestion.",
-                code="executable_upload_blocked",
-                status_code=422,
-            )
+    _assert_not_binary_magic(raw_bytes[:8])
 
     safe_name = sanitize_filename(filename)
     lower_name = safe_name.lower()
@@ -308,6 +377,122 @@ def validate_and_classify_upload(
     )
 
 
+async def stream_ingestion_to_temp(
+    reader: AsyncChunkReader,
+    *,
+    filename: str | None,
+    settings: Settings,
+) -> StreamedIngestionTemp:
+    """Stream an upload to disk staging while enforcing byte limits and hashing SHA-256."""
+    safe_name = sanitize_filename(filename)
+    staging = resolve_storage_path(settings.ingestion_storage_dir, ".tmp")
+    staging.mkdir(parents=True, exist_ok=True)
+    fd, tmp_str = tempfile.mkstemp(prefix="ingestion_", suffix=".part", dir=str(staging))
+    temp_path = Path(tmp_str)
+    hasher = hashlib.sha256()
+    total_bytes = 0
+    header_prefix = bytearray()
+
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            while True:
+                chunk = await reader.read(_STREAM_CHUNK_BYTES)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > settings.max_ingestion_upload_bytes:
+                    raise AppError(
+                        f"Uploaded file exceeds maximum limit "
+                        f"({settings.max_ingestion_upload_bytes} bytes).",
+                        code="upload_too_large",
+                        status_code=413,
+                    )
+                if len(header_prefix) < 8:
+                    need = 8 - len(header_prefix)
+                    header_prefix.extend(chunk[:need])
+                hasher.update(chunk)
+                handle.write(chunk)
+
+        if total_bytes == 0:
+            raise AppError("Uploaded file cannot be empty.", code="empty_upload", status_code=422)
+
+        _assert_not_binary_magic(bytes(header_prefix))
+        return StreamedIngestionTemp(
+            temp_path=temp_path,
+            safe_filename=safe_name,
+            sha256_hex=hasher.hexdigest(),
+            size_bytes=total_bytes,
+        )
+    except BaseException:
+        cleanup_temp_ingestion_file(temp_path)
+        raise
+
+
+def validate_and_classify_temp_file(
+    *,
+    streamed: StreamedIngestionTemp,
+    declared_source_type: str | None,
+    settings: Settings,
+) -> ValidatedUpload:
+    """Classify and validate a streamed temporary ingestion file without unbounded RAM reads."""
+    lower_name = streamed.safe_filename.lower()
+
+    if declared_source_type == "archive_upload" or lower_name.endswith(
+        (".zip", ".tar.gz", ".tgz", ".tar")
+    ):
+        with streamed.temp_path.open("rb") as fh:
+            if lower_name.endswith(".zip"):
+                meta = _validate_zip_stream(fh, settings)
+            else:
+                meta = _validate_tar_stream(fh, settings)
+        return ValidatedUpload(
+            source_type="archive_upload",
+            safe_filename=streamed.safe_filename,
+            sha256=streamed.sha256_hex,
+            size_bytes=streamed.size_bytes,
+            sbom_format=None,
+            metadata=meta,
+        )
+
+    if declared_source_type in ("sbom_upload", "scanner_report_upload"):
+        # Streamed file size is already bounded by max_ingestion_upload_bytes
+        raw_bytes = streamed.temp_path.read_bytes()
+        source_type, sbom_fmt, meta = detect_sbom_or_report_format(raw_bytes, declared_source_type)
+        return ValidatedUpload(
+            source_type=source_type,
+            safe_filename=streamed.safe_filename,
+            sha256=streamed.sha256_hex,
+            size_bytes=streamed.size_bytes,
+            sbom_format=sbom_fmt,
+            metadata=meta,
+        )
+
+    if lower_name.endswith(".json"):
+        raw_bytes = streamed.temp_path.read_bytes()
+        try:
+            source_type, sbom_fmt, meta = detect_sbom_or_report_format(raw_bytes, None)
+            if source_type == "sbom_upload":
+                return ValidatedUpload(
+                    source_type="sbom_upload",
+                    safe_filename=streamed.safe_filename,
+                    sha256=streamed.sha256_hex,
+                    size_bytes=streamed.size_bytes,
+                    sbom_format=sbom_fmt,
+                    metadata=meta,
+                )
+        except AppError:
+            pass
+
+    return ValidatedUpload(
+        source_type="file_upload",
+        safe_filename=streamed.safe_filename,
+        sha256=streamed.sha256_hex,
+        size_bytes=streamed.size_bytes,
+        sbom_format=None,
+        metadata={"extension": Path(streamed.safe_filename).suffix.lower()},
+    )
+
+
 def safe_extract_archive(archive_path: Path, dest_dir: Path, settings: Settings) -> Path:
     """Safely extract validated .zip or .tar(.gz) archive into an isolated directory."""
     dest_root = dest_dir.resolve()
@@ -354,7 +539,18 @@ def safe_extract_archive(archive_path: Path, dest_dir: Path, settings: Settings)
                         )
                     target.parent.mkdir(parents=True, exist_ok=True)
                     with zf.open(info, "r") as src, target.open("wb") as dst:
-                        dst.write(src.read())
+                        while True:
+                            chunk = src.read(_STREAM_CHUNK_BYTES)
+                            if not chunk:
+                                break
+                            total_size += len(chunk)
+                            if total_size > settings.max_archive_uncompressed_bytes:
+                                raise AppError(
+                                    "Archive uncompressed limit exceeded.",
+                                    code="archive_size_exceeded",
+                                    status_code=422,
+                                )
+                            dst.write(chunk)
         return dest_root
 
     with tarfile.open(archive_path, "r:*") as tf:
@@ -397,12 +593,26 @@ def safe_extract_archive(archive_path: Path, dest_dir: Path, settings: Settings)
                 extracted = tf.extractfile(m)
                 if extracted is not None:
                     with extracted, target.open("wb") as dst:
-                        dst.write(extracted.read())
+                        while True:
+                            chunk = extracted.read(_STREAM_CHUNK_BYTES)
+                            if not chunk:
+                                break
+                            total_size += len(chunk)
+                            if total_size > settings.max_archive_uncompressed_bytes:
+                                raise AppError(
+                                    "Archive uncompressed limit exceeded.",
+                                    code="archive_size_exceeded",
+                                    status_code=422,
+                                )
+                            dst.write(chunk)
     return dest_root
 
 
 def _is_forbidden_ip(ip_str: str) -> bool:
-    ip_obj = ipaddress.ip_address(ip_str)
+    cleaned = ip_str.split("%", 1)[0].strip()
+    ip_obj = ipaddress.ip_address(cleaned)
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
     return (
         ip_obj.is_private
         or ip_obj.is_loopback
@@ -410,13 +620,16 @@ def _is_forbidden_ip(ip_str: str) -> bool:
         or ip_obj.is_multicast
         or ip_obj.is_reserved
         or ip_obj.is_unspecified
+        or not ip_obj.is_global
     )
 
 
-def validate_repository_url(url: str, settings: Settings) -> str:
-    """Validate an authorized HTTPS repository URL against SSRF and unsafe schemes."""
+def resolve_public_repository_targets(
+    url: str, settings: Settings
+) -> tuple[str, str, int, list[str]]:
+    """Validate HTTPS repository URL and resolve verified non-private public target IPs."""
     parsed = urlparse(url.strip())
-    if parsed.scheme != "https":
+    if parsed.scheme.lower() != "https":
         raise AppError(
             "Only HTTPS repository URLs are permitted.",
             code="invalid_repository_scheme",
@@ -428,7 +641,13 @@ def validate_repository_url(url: str, settings: Settings) -> str:
             code="repository_credentials_forbidden",
             status_code=422,
         )
-    hostname = (parsed.hostname or "").lower()
+    if parsed.port not in (None, 443):
+        raise AppError(
+            "Only standard HTTPS port 443 is permitted for repository cloning.",
+            code="invalid_repository_port",
+            status_code=422,
+        )
+    hostname = (parsed.hostname or "").lower().rstrip(".")
     if not hostname or hostname in {"localhost", "127.0.0.1", "::1"} or hostname.endswith(
         (".local", ".internal", ".localhost")
     ):
@@ -438,6 +657,23 @@ def validate_repository_url(url: str, settings: Settings) -> str:
             status_code=422,
         )
 
+    allowed_hosts = {
+        h.strip().lower().rstrip(".") for h in settings.allowed_repo_hosts if h.strip()
+    }
+    if settings.app_env in ("staging", "production") and not allowed_hosts:
+        raise AppError(
+            "Repository host allowlist must be configured in staging and production.",
+            code="repository_allowlist_unconfigured",
+            status_code=422,
+        )
+    if allowed_hosts and hostname not in allowed_hosts:
+        raise AppError(
+            "Repository host is not in the configured allowlist.",
+            code="repository_host_not_allowed",
+            status_code=422,
+        )
+
+    pinned_ips: list[str] = []
     try:
         if _is_forbidden_ip(hostname):
             raise AppError(
@@ -445,29 +681,34 @@ def validate_repository_url(url: str, settings: Settings) -> str:
                 code="forbidden_repository_ip",
                 status_code=422,
             )
+        pinned_ips.append(hostname.split("%", 1)[0].strip())
     except ValueError:
-        # Hostname is a DNS name; check allowlist and DNS resolution if available
-        if settings.allowed_repo_hosts and hostname not in {
-            h.lower() for h in settings.allowed_repo_hosts
-        }:
+        try:
+            addr_infos = socket.getaddrinfo(
+                hostname, 443, type=socket.SOCK_STREAM
+            )
+        except OSError as exc:
             raise AppError(
-                "Repository host is not in the configured allowlist.",
-                code="repository_host_not_allowed",
+                "Repository host DNS resolution failed.",
+                code="repository_dns_resolution_failed",
+                status_code=422,
+            ) from exc
+        if not addr_infos:
+            raise AppError(
+                "Repository host did not resolve to any address.",
+                code="repository_dns_resolution_failed",
                 status_code=422,
             ) from None
-        try:
-            addr_infos = socket.getaddrinfo(hostname, None)
-            for info in addr_infos:
-                resolved_ip = info[4][0]
-                if _is_forbidden_ip(resolved_ip):
-                    raise AppError(
-                        "Repository host resolves to a restricted network address.",
-                        code="forbidden_repository_ip",
-                        status_code=422,
-                    )
-        except OSError:
-            # Offline/test environments may validate URL syntax without external DNS
-            pass
+        for info in addr_infos:
+            resolved_ip = str(info[4][0]).split("%", 1)[0].strip()
+            if _is_forbidden_ip(resolved_ip):
+                raise AppError(
+                    "Repository host resolves to a restricted network address.",
+                    code="forbidden_repository_ip",
+                    status_code=422,
+                ) from None
+            if resolved_ip not in pinned_ips:
+                pinned_ips.append(resolved_ip)
 
     if not parsed.path or parsed.path == "/":
         raise AppError(
@@ -475,7 +716,13 @@ def validate_repository_url(url: str, settings: Settings) -> str:
             code="invalid_repository_path",
             status_code=422,
         )
-    return url.strip()
+    return url.strip(), hostname, 443, pinned_ips
+
+
+def validate_repository_url(url: str, settings: Settings) -> str:
+    """Validate an authorized HTTPS repository URL against SSRF, redirects, and DNS rebinding."""
+    validated_url, _host, _port, _ips = resolve_public_repository_targets(url, settings)
+    return validated_url
 
 
 def validate_git_ref(git_ref: str | None) -> str | None:
@@ -516,5 +763,29 @@ def persist_validated_upload(
     target = resolve_storage_path(base_dir, workspace_id, artifact_id, safe_filename)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(raw_bytes)
+    os.chmod(target, 0o600)
+    return target
+
+
+def finalize_temp_ingestion_file(
+    *,
+    temp_path: Path,
+    base_dir: str,
+    workspace_id: str,
+    artifact_id: str,
+    safe_filename: str,
+) -> Path:
+    """Atomically promote a validated temporary staging file into workspace storage."""
+    target = resolve_storage_path(base_dir, workspace_id, artifact_id, safe_filename)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(temp_path, target)
+    except OSError:
+        try:
+            shutil.copyfile(temp_path, target)
+        except BaseException:
+            cleanup_temp_ingestion_file(target)
+            raise
+        cleanup_temp_ingestion_file(temp_path)
     os.chmod(target, 0o600)
     return target

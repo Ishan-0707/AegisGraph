@@ -88,8 +88,16 @@ def test_archive_validation_blocks_path_traversal_and_symlinks() -> None:
     assert tar_err.value.code == "unsafe_archive_entry"
 
 
-def test_repository_url_and_git_ref_ssrf_guards() -> None:
+def test_repository_url_and_git_ref_ssrf_guards(monkeypatch) -> None:
+    import socket
+
     settings = Settings(app_env="test")
+    monkeypatch.setattr(
+        "app.modules.ingestion.validators.socket.getaddrinfo",
+        lambda host, *_args, **_kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("140.82.121.4", 443))
+        ],
+    )
 
     assert (
         validate_repository_url("https://github.com/Ishan-0707/AgesisGraph.git", settings)
@@ -100,8 +108,10 @@ def test_repository_url_and_git_ref_ssrf_guards() -> None:
     for bad_url in (
         "http://github.com/org/repo.git",
         "file:///etc/passwd",
+        "ssh://git@github.com/org/repo.git",
         "https://user:token@github.com/org/repo.git",
         "https://127.0.0.1/org/repo.git",
+        "https://[::ffff:127.0.0.1]/org/repo.git",
         "https://169.254.169.254/latest/meta-data",
         "https://localhost/org/repo.git",
     ):
@@ -111,6 +121,255 @@ def test_repository_url_and_git_ref_ssrf_guards() -> None:
     for bad_ref in ("--upload-pack=evil", "../main", "ref with spaces"):
         with pytest.raises(AppError):
             validate_git_ref(bad_ref)
+
+
+def test_ssrf_allowlist_dns_failure_and_clone_revalidation_and_redirect_lock(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import socket
+
+    from app.modules.ingestion.scanners import clone_repository_safe
+
+    # Disallowed host rejected
+    allowlisted = Settings(app_env="test", allowed_repo_hosts=["github.com"])
+    with pytest.raises(AppError) as disallowed_err:
+        validate_repository_url("https://gitlab.com/org/repo.git", allowlisted)
+    assert disallowed_err.value.code == "repository_host_not_allowed"
+
+    # Empty allowlist mutated on staging/prod rejected at validation time
+    prod_like = Settings.model_construct(app_env="production", allowed_repo_hosts=[])
+    with pytest.raises(AppError) as empty_allow_err:
+        validate_repository_url("https://github.com/org/repo.git", prod_like)
+    assert empty_allow_err.value.code == "repository_allowlist_unconfigured"
+
+    # DNS failure fails closed (never silently accepted)
+    monkeypatch.setattr(
+        "app.modules.ingestion.validators.socket.getaddrinfo",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(socket.gaierror("DNS lookup failed")),
+    )
+    with pytest.raises(AppError) as dns_fail_err:
+        validate_repository_url("https://github.com/org/repo.git", allowlisted)
+    assert dns_fail_err.value.code == "repository_dns_resolution_failed"
+
+    # Private DNS resolution (e.g., DNS rebinding to loopback) blocked immediately before clone
+    monkeypatch.setattr(
+        "app.modules.ingestion.validators.socket.getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.10.0.25", 443))
+        ],
+    )
+    captured_cmds: list[list[str]] = []
+    monkeypatch.setattr(
+        "app.modules.ingestion.scanners.run_subprocess_safe",
+        lambda cmd, **_kwargs: captured_cmds.append(cmd)
+        or SubprocessOutcome(exit_code=0, stdout="", stderr="", duration_ms=5),
+    )
+    with pytest.raises(AppError) as rebind_err:
+        clone_repository_safe(
+            repository_url="https://github.com/org/repo.git",
+            git_ref="main",
+            dest_dir=tmp_path / "repo",
+            settings=allowlisted,
+        )
+    assert rebind_err.value.code == "forbidden_repository_ip"
+    assert captured_cmds == []
+
+    # Valid public DNS executes git with HTTP redirects and non-HTTPS protocols disabled
+    monkeypatch.setattr(
+        "app.modules.ingestion.validators.socket.getaddrinfo",
+        lambda *_args, **_kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("140.82.121.4", 443))
+        ],
+    )
+    clone_repository_safe(
+        repository_url="https://github.com/org/repo.git",
+        git_ref="main",
+        dest_dir=tmp_path / "repo_ok",
+        settings=allowlisted,
+    )
+    assert len(captured_cmds) == 1
+    cmd = captured_cmds[0]
+    assert "http.followRedirects=false" in cmd
+    assert "protocol.allow=never" in cmd
+    assert "protocol.https.allow=always" in cmd
+    assert "protocol.file.allow=never" in cmd
+    assert "submodule.recurse=false" in cmd
+    assert any(part.startswith("http.proxy=http://127.0.0.1:") for part in cmd)
+
+    # Non-443 custom port rejected
+    with pytest.raises(AppError) as port_err:
+        validate_repository_url("https://github.com:8443/org/repo.git", allowlisted)
+    assert port_err.value.code == "invalid_repository_port"
+
+    # Ephemeral _PinnedConnectProxy blocks unauthorized hosts, ports, non-CONNECT & private IPs
+    from app.modules.ingestion.scanners import _PinnedConnectProxy
+
+    monkeypatch.undo()
+    with _PinnedConnectProxy(
+        allowed_host="github.com",
+        allowed_port=443,
+        pinned_ips=["127.0.0.1"],
+    ) as proxy:
+        for req_bytes in (
+            b"CONNECT evil.example:443 HTTP/1.1\r\nHost: evil.example:443\r\n\r\n",
+            b"CONNECT github.com:6379 HTTP/1.1\r\nHost: github.com:6379\r\n\r\n",
+            b"GET http://127.0.0.1/ HTTP/1.1\r\n\r\n",
+            b"CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\n",
+        ):
+            with socket.create_connection(("127.0.0.1", proxy.port), timeout=2.0) as sock:
+                sock.sendall(req_bytes)
+                resp = sock.recv(256)
+                assert b"403 Forbidden" in resp
+
+    # Verify _PinnedConnectProxy relays bidirectional bytes to pinned IP without DNS lookup
+    upstream_srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    upstream_srv.bind(("127.0.0.1", 0))
+    upstream_srv.listen(4)
+    upstream_port = int(upstream_srv.getsockname()[1])
+
+    import threading
+
+    def _echo_once() -> None:
+        conn, _ = upstream_srv.accept()
+        with conn:
+            data = conn.recv(1024)
+            if data:
+                conn.sendall(b"RELAYED:" + data)
+
+    t = threading.Thread(target=_echo_once, daemon=True)
+    t.start()
+
+    monkeypatch.setattr("app.modules.ingestion.scanners._is_forbidden_ip", lambda _ip: False)
+    monkeypatch.setattr(
+        "app.modules.ingestion.validators.socket.getaddrinfo",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("proxy must not query DNS")),
+    )
+    with _PinnedConnectProxy(
+        allowed_host="github.com",
+        allowed_port=upstream_port,
+        pinned_ips=["127.0.0.1"],
+    ) as relay_proxy:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(2.0)
+            sock.connect(("127.0.0.1", relay_proxy.port))
+            sock.sendall(
+                f"CONNECT github.com:{upstream_port} HTTP/1.1\r\nHost: github.com\r\n\r\n".encode()
+            )
+            established = sock.recv(256)
+            assert b"200 Connection Established" in established
+            sock.sendall(b"hello-tls")
+            assert sock.recv(256) == b"RELAYED:hello-tls"
+    upstream_srv.close()
+
+
+def test_ingestion_disk_streaming_size_limit_interruption_cleanup_and_archive_bounds(
+    tmp_path: Path,
+) -> None:
+    import asyncio
+    import hashlib
+
+    from app.modules.ingestion.validators import (
+        cleanup_temp_ingestion_file,
+        finalize_temp_ingestion_file,
+        stream_ingestion_to_temp,
+        validate_and_classify_temp_file,
+    )
+
+    class _FakeUpload:
+        def __init__(self, chunks: list[bytes], *, fail_on: int | None = None) -> None:
+            self._chunks = chunks
+            self._idx = 0
+            self._fail_on = fail_on
+
+        async def read(self, _size: int = -1) -> bytes:
+            if self._fail_on is not None and self._idx == self._fail_on:
+                raise ConnectionResetError("client disconnected")
+            if self._idx >= len(self._chunks):
+                return b""
+            out = self._chunks[self._idx]
+            self._idx += 1
+            return out
+
+    settings = Settings(
+        app_env="test",
+        ingestion_storage_dir=str(tmp_path / "ingestion"),
+        max_ingestion_upload_bytes=1024,
+        max_archive_uncompressed_bytes=1024,
+    )
+
+    # Valid streamed upload preserves incremental SHA-256 and cleans staging on promote
+    payload = b"print('hello security')\n" * 10
+    streamed = asyncio.run(
+        stream_ingestion_to_temp(
+            _FakeUpload([payload[:50], payload[50:]]),
+            filename="app.py",
+            settings=settings,
+        )
+    )
+    assert streamed.sha256_hex == hashlib.sha256(payload).hexdigest()
+    assert streamed.size_bytes == len(payload)
+    validated = validate_and_classify_temp_file(
+        streamed=streamed, declared_source_type=None, settings=settings
+    )
+    assert validated.source_type == "file_upload"
+    dest = finalize_temp_ingestion_file(
+        temp_path=streamed.temp_path,
+        base_dir=settings.ingestion_storage_dir,
+        workspace_id="ws-1",
+        artifact_id="art-1",
+        safe_filename=validated.safe_filename,
+    )
+    assert dest.read_bytes() == payload
+    assert list((tmp_path / "ingestion" / ".tmp").glob("*")) == []
+
+    # Oversized upload rejected mid-stream without leaving .tmp/*.part files
+    with pytest.raises(AppError) as size_err:
+        asyncio.run(
+            stream_ingestion_to_temp(
+                _FakeUpload([b"a" * 600, b"b" * 600]),
+                filename="huge.py",
+                settings=settings,
+            )
+        )
+    assert size_err.value.status_code == 413
+    assert list((tmp_path / "ingestion" / ".tmp").glob("*")) == []
+
+    # Interrupted upload cleans up partial .tmp file
+    with pytest.raises(ConnectionResetError):
+        asyncio.run(
+            stream_ingestion_to_temp(
+                _FakeUpload([b"partial", b"more"], fail_on=1),
+                filename="cut.py",
+                settings=settings,
+            )
+        )
+    assert list((tmp_path / "ingestion" / ".tmp").glob("*")) == []
+
+    # Executable ELF header split across chunks rejected and cleaned up
+    with pytest.raises(AppError) as elf_err:
+        asyncio.run(
+            stream_ingestion_to_temp(
+                _FakeUpload([b"\x7fE", b"LF\x02\x01"]),
+                filename="disguised.txt",
+                settings=settings,
+            )
+        )
+    assert elf_err.value.code == "executable_upload_blocked"
+    assert list((tmp_path / "ingestion" / ".tmp").glob("*")) == []
+
+    # Decompression size cap enforced on actual extracted bytes
+    bomb_buf = io.BytesIO()
+    with zipfile.ZipFile(bomb_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("big.txt", b"A" * 4096)
+    with pytest.raises(AppError) as bomb_err:
+        validate_and_classify_upload(
+            filename="bomb.zip",
+            raw_bytes=bomb_buf.getvalue(),
+            declared_source_type="archive_upload",
+            settings=settings,
+        )
+    assert bomb_err.value.code == "archive_size_exceeded"
+    cleanup_temp_ingestion_file(None)
 
 
 def test_sbom_validation_and_package_extraction() -> None:

@@ -38,7 +38,11 @@ from app.modules.ingestion.schemas import (
     SecurityFindingOut,
 )
 from app.modules.ingestion.validators import (
+    StreamedIngestionTemp,
+    cleanup_temp_ingestion_file,
+    finalize_temp_ingestion_file,
     persist_validated_upload,
+    validate_and_classify_temp_file,
     validate_and_classify_upload,
     validate_git_ref,
     validate_repository_url,
@@ -141,6 +145,80 @@ def upload_ingestion_artifact(
     db.commit()
     db.refresh(artifact)
     return IngestionArtifactOut.model_validate(artifact)
+
+
+def upload_ingestion_artifact_from_temp(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    actor: User,
+    content_type: str | None,
+    streamed: StreamedIngestionTemp,
+    declared_source_type: str | None,
+    asset_id: uuid.UUID | None,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> IngestionArtifactOut:
+    """Validate a disk-spooled ingestion file, promote atomically, and persist DB metadata."""
+    _verify_asset_in_workspace(db, workspace_id=workspace_id, asset_id=asset_id)
+
+    validated = validate_and_classify_temp_file(
+        streamed=streamed,
+        declared_source_type=declared_source_type,
+        settings=settings,
+    )
+
+    artifact_id = uuid.uuid4()
+    stored_path = finalize_temp_ingestion_file(
+        temp_path=streamed.temp_path,
+        base_dir=settings.ingestion_storage_dir,
+        workspace_id=str(workspace_id),
+        artifact_id=str(artifact_id),
+        safe_filename=validated.safe_filename,
+    )
+
+    try:
+        artifact = IngestionArtifact(
+            id=artifact_id,
+            workspace_id=workspace_id,
+            asset_id=asset_id,
+            uploaded_by=actor.id,
+            source_type=validated.source_type,
+            original_filename=validated.safe_filename,
+            content_type=(content_type or "application/octet-stream")[:120],
+            sha256=validated.sha256,
+            size_bytes=validated.size_bytes,
+            storage_path=str(stored_path),
+            sbom_format=validated.sbom_format,
+            validation_status="validated",
+            metadata_json=validated.metadata,
+        )
+        db.add(artifact)
+        record_audit_event(
+            db,
+            action="ingestion.artifact_uploaded",
+            resource_type="ingestion_artifact",
+            resource_id=str(artifact.id),
+            outcome="success",
+            workspace_id=workspace_id,
+            actor_user_id=actor.id,
+            actor_email=actor.email,
+            metadata={
+                "source_type": artifact.source_type,
+                "filename": artifact.original_filename,
+                "sha256": artifact.sha256,
+                "size_bytes": artifact.size_bytes,
+                "sbom_format": artifact.sbom_format,
+            },
+            ip_address=ip_address,
+        )
+        db.commit()
+        db.refresh(artifact)
+        return IngestionArtifactOut.model_validate(artifact)
+    except BaseException:
+        db.rollback()
+        cleanup_temp_ingestion_file(stored_path)
+        raise
 
 
 def register_repository_artifact(
@@ -268,7 +346,7 @@ def create_and_dispatch_scan(
         db.commit()
     except Exception as exc:  # noqa: BLE001
         job.status = "failed"
-        job.error_message = f"Failed to enqueue scan task: {exc}"
+        job.error_message = f"Failed to enqueue scan task: {type(exc).__name__}"
         job.completed_at = datetime.now(UTC)
         db.commit()
         raise AppError(

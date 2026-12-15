@@ -169,12 +169,7 @@ def get_vulnerability_summary(
 
     latest_sync = db.scalar(
         select(IntelSyncRun)
-        .where(
-            or_(
-                IntelSyncRun.workspace_id == workspace_id,
-                IntelSyncRun.workspace_id.is_(None),
-            )
-        )
+        .where(IntelSyncRun.workspace_id == workspace_id)
         .order_by(IntelSyncRun.created_at.desc())
         .limit(1)
     )
@@ -801,15 +796,10 @@ def enrich_single_vulnerability(
 def list_intel_sync_runs(
     db: Session, *, workspace_id: uuid.UUID, limit: int = 15
 ) -> list[IntelSyncRunOut]:
-    """List recent workspace-visible threat-intel synchronization runs."""
+    """List recent workspace-scoped threat-intel synchronization runs (never orphaned NULL rows)."""
     rows = db.scalars(
         select(IntelSyncRun)
-        .where(
-            or_(
-                IntelSyncRun.workspace_id == workspace_id,
-                IntelSyncRun.workspace_id.is_(None),
-            )
-        )
+        .where(IntelSyncRun.workspace_id == workspace_id)
         .order_by(IntelSyncRun.created_at.desc())
         .limit(limit)
     ).all()

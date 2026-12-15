@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError
 from app.modules.ai_analyst.llm_client import LLMProviderError, build_llm_provider
 from app.modules.ai_analyst.models import AnalystSession, ThreatCorrelation
@@ -746,13 +746,14 @@ async def generate_investigation_ai_summary_service(
     workspace_id: uuid.UUID,
     investigation_id: uuid.UUID,
     actor: User,
+    settings: Settings | None = None,
     ip_address: str | None = None,
 ) -> InvestigationAiSummaryResponse:
     """Summarize linked investigation evidence and simulations using Phase 8 LLM/fallback."""
     detail = get_investigation_detail_service(
         db, workspace_id=workspace_id, investigation_id=investigation_id
     )
-    settings = get_settings()
+    settings = settings or get_settings()
 
     fact_lines = []
     sim_lines = []

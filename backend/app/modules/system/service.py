@@ -98,18 +98,24 @@ def get_live_health(settings: Settings, engine: Engine) -> HealthResponse:
     db_probe = check_database_health(engine)
     redis_probe = check_redis_health(settings.redis_url)
 
+    db_error = db_probe.error
+    redis_error = redis_probe.error
+    if settings.app_env in ("staging", "production"):
+        db_error = "Database health check failed" if db_probe.error else None
+        redis_error = "Redis health check failed" if redis_probe.error else None
+
     services = ServiceHealthMap(
         database=DatabaseHealth(
             status=db_probe.status,  # type: ignore[arg-type]
             latency_ms=db_probe.latency_ms,
             pgvector_enabled=db_probe.pgvector_enabled,
             pgvector_version=db_probe.pgvector_version,
-            error=db_probe.error,
+            error=db_error,
         ),
         redis=RedisHealth(
             status=redis_probe.status,  # type: ignore[arg-type]
             latency_ms=redis_probe.latency_ms,
-            error=redis_probe.error,
+            error=redis_error,
         ),
     )
 

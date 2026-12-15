@@ -319,3 +319,22 @@ def test_ingestion_scan_lifecycle_findings_rbac_and_isolation(
         ).status_code
         == 404
     )
+
+    # Oversized streamed ingestion upload returns 413 and leaves zero .tmp files or DB rows
+    tmp_dir = tmp_path / "ingestion" / ".tmp"
+    small_settings = _live_settings(str(tmp_path / "ingestion"))
+    small_settings.max_ingestion_upload_bytes = 1024
+    small_app = create_app(settings_override=small_settings)
+    with TestClient(small_app) as sc:
+        over_res = sc.post(
+            f"/api/v1/workspaces/{ws_id}/artifacts/upload",
+            headers=owner_headers,
+            files={"file": ("oversized.py", b"x" * 2048, "text/plain")},
+        )
+        assert over_res.status_code == 413
+    if tmp_dir.exists():
+        assert list(tmp_dir.glob("*")) == []
+    artifacts_after = client.get(
+        f"/api/v1/workspaces/{ws_id}/artifacts", headers=owner_headers
+    ).json()
+    assert not any(a["original_filename"] == "oversized.py" for a in artifacts_after)

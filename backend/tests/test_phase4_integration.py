@@ -568,3 +568,95 @@ def test_dedup_enrichment_cache_partial_outage_triage_and_isolation(
         ).status_code
         == 200
     )
+
+
+def test_workspace_deletion_does_not_leak_intel_sync_runs_cross_workspace(
+    client: TestClient,
+) -> None:
+    """Deleting a workspace or leaving NULL workspace_id sync rows must never leak to others."""
+    owner_a = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "sync-a@sec.io",
+            "full_name": "Sync Owner A",
+            "password": "StrongPass#2026",
+        },
+    ).json()
+    token_a = owner_a["access_token"]
+    headers_a = {"Authorization": f"Bearer {token_a}"}
+    ws_a_1 = owner_a["user"]["default_workspace_id"]
+    ws_a_2 = client.post(
+        "/api/v1/workspaces",
+        headers=headers_a,
+        json={"name": "Disposable Sync Workspace"},
+    ).json()["id"]
+
+    owner_b = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "sync-b@sec.io",
+            "full_name": "Sync Owner B",
+            "password": "StrongPass#2026",
+        },
+    ).json()
+    headers_b = {"Authorization": f"Bearer {owner_b['access_token']}"}
+    ws_b = owner_b["user"]["default_workspace_id"]
+
+    settings = _live_settings()
+    engine = build_engine(settings.database_url)
+    sf = build_session_factory(engine)
+    db = sf()
+    try:
+        db.add(
+            IntelSyncRun(
+                workspace_id=uuid.UUID(ws_a_2),
+                provider="nvd",
+                status="completed",
+                requested_cve_ids=["CVE-2024-99999"],
+                records_updated=1,
+            )
+        )
+        db.add(
+            IntelSyncRun(
+                workspace_id=None,
+                provider="kev",
+                status="completed",
+                requested_cve_ids=["CVE-2024-88888"],
+                records_updated=1,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+        engine.dispose()
+
+    # Archive and permanently delete ws_a_2
+    assert (
+        client.patch(
+            f"/api/v1/workspaces/{ws_a_2}",
+            headers=headers_a,
+            json={"is_archived": True},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.delete(
+            f"/api/v1/workspaces/{ws_a_2}?permanent=true",
+            headers=headers_a,
+        ).status_code
+        == 204
+    )
+
+    # Workspace B (and ws_a_1) must not see deleted workspace's sync runs OR workspace_id=None rows
+    runs_b = client.get(
+        f"/api/v1/workspaces/{ws_b}/intel/sync-runs", headers=headers_b
+    ).json()
+    assert runs_b == []
+    summary_b = client.get(
+        f"/api/v1/workspaces/{ws_b}/vulnerabilities/summary", headers=headers_b
+    ).json()
+    assert summary_b["latest_sync_run"] is None
+    runs_a_1 = client.get(
+        f"/api/v1/workspaces/{ws_a_1}/intel/sync-runs", headers=headers_a
+    ).json()
+    assert runs_a_1 == []

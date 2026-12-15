@@ -9,9 +9,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-import redis
 
 from app.core.config import Settings
+from app.core.rate_limit import check_rate_limit
 from app.modules.ai_analyst.sanitizer import sanitize_untrusted_text
 
 
@@ -284,7 +284,13 @@ class GeminiProvider(BaseLLMProvider):
 
     def _url(self, *, streaming: bool) -> str:
         method = "streamGenerateContent" if streaming else "generateContent"
-        return f"{self.base_url}/v1beta/models/{self.model_name}:{method}?key={self._api_key}"
+        return f"{self.base_url}/v1beta/models/{self.model_name}:{method}"
+
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self._api_key or "",
+        }
 
     async def generate(
         self,
@@ -302,6 +308,7 @@ class GeminiProvider(BaseLLMProvider):
             try:
                 resp = await client.post(
                     self._url(streaming=False),
+                    headers=self._headers(),
                     json=self._payload(messages, max_tokens, temperature),
                 )
             except (httpx.TimeoutException, httpx.TransportError) as exc:
@@ -354,6 +361,7 @@ class GeminiProvider(BaseLLMProvider):
                 async with client.stream(
                     "POST",
                     self._url(streaming=True),
+                    headers=self._headers(),
                     json=self._payload(messages, max_tokens, temperature),
                 ) as resp:
                     if resp.status_code >= 400:
@@ -559,20 +567,10 @@ def build_llm_provider(
 
 def check_analyst_rate_limit(settings: Settings, *, workspace_id: str, user_id: str) -> bool:
     """Enforce per-user minute quota in Redis without crashing if Redis is unreachable."""
-    key = f"aegisgraph:analyst_rl:{workspace_id}:{user_id}:{int(time.time() // 60)}"
-    client: redis.Redis | None = None
-    try:
-        client = redis.Redis.from_url(
-            settings.redis_url,
-            socket_connect_timeout=1,
-            socket_timeout=1,
-        )
-        count = client.incr(key)
-        if count == 1:
-            client.expire(key, 65)
-        return int(count) <= settings.analyst_rate_limit_per_minute
-    except Exception:  # noqa: BLE001
-        return True
-    finally:
-        if client is not None:
-            client.close()
+    return check_rate_limit(
+        settings,
+        bucket="analyst",
+        subject=f"{workspace_id}:{user_id}",
+        limit=settings.analyst_rate_limit_per_minute,
+        window_seconds=60,
+    )

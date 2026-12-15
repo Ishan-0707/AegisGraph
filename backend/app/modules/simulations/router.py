@@ -5,7 +5,9 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.rate_limit import enforce_rate_limit
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
@@ -81,6 +83,15 @@ def create_simulation_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.SIMULATION_RUN)),
 ) -> SimulationRunOut:
+    override = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(override, "settings", None)
+    settings = app_settings if isinstance(app_settings, Settings) else get_settings()
+    enforce_rate_limit(
+        settings,
+        bucket="simulation_run",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+    )
     return create_simulation_service(
         db,
         workspace_id=ctx.workspace.id,
@@ -122,6 +133,15 @@ def rerun_simulation_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.SIMULATION_RUN)),
 ) -> SimulationRunOut:
+    override = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(override, "settings", None)
+    settings = app_settings if isinstance(app_settings, Settings) else get_settings()
+    enforce_rate_limit(
+        settings,
+        bucket="simulation_run",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+    )
     return rerun_simulation_service(
         db,
         workspace_id=ctx.workspace.id,

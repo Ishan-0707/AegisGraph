@@ -9,6 +9,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.v1.router import api_v1_router
 from app.core.config import Settings, get_settings
@@ -20,6 +22,20 @@ from app.modules.system.schemas import HealthResponse
 from app.modules.system.service import get_live_health
 
 logger = logging.getLogger("aegisgraph.http")
+
+
+class _HealthExemptTrustedHostMiddleware:
+    """Enforce TrustedHostMiddleware on API routes while allowing local /health probes."""
+
+    def __init__(self, app: ASGIApp, *, allowed_hosts: list[str]) -> None:
+        self.app = app
+        self.trusted_host = TrustedHostMiddleware(app, allowed_hosts=allowed_hosts)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope.get("type") == "http" and scope.get("path") == "/health":
+            await self.app(scope, receive, send)
+            return
+        await self.trusted_host(scope, receive, send)
 
 
 def create_app(settings_override: Settings | None = None) -> FastAPI:
@@ -57,15 +73,16 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             engine.dispose()
             logger.info("Shutting down %s", settings.app_name)
 
+    docs_enabled = settings.should_enable_api_docs
     application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
         description=(
             "AegisGraph AI-powered Cybersecurity Intelligence and Attack Path Analysis Platform."
         ),
-        openapi_url=f"{settings.api_v1_prefix}/openapi.json",
-        docs_url="/docs",
-        redoc_url="/redoc",
+        openapi_url=f"{settings.api_v1_prefix}/openapi.json" if docs_enabled else None,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
         lifespan=lifespan,
     )
 
@@ -73,12 +90,25 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.state.db_engine = engine
     application.state.db_session_factory = session_factory
 
+    if settings.trusted_hosts and "*" not in settings.trusted_hosts:
+        application.add_middleware(
+            _HealthExemptTrustedHostMiddleware,
+            allowed_hosts=settings.trusted_hosts,
+        )
+
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Accept",
+            "Origin",
+            "X-Request-ID",
+            "Cache-Control",
+        ],
     )
 
     @application.middleware("http")
@@ -92,6 +122,23 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             duration_ms = round((time.perf_counter() - started) * 1000, 2)
             request_id_ctx.reset(token)
         response.headers["X-Request-ID"] = req_id
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        if not (docs_enabled and request.url.path in ("/docs", "/redoc")):
+            response.headers.setdefault(
+                "Content-Security-Policy",
+                "default-src 'self'; frame-ancestors 'none'; object-src 'none'",
+            )
+        if settings.cookie_secure or settings.app_env in ("staging", "production"):
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
         logger.info(
             "HTTP request processed",
             extra={

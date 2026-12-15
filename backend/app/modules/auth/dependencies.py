@@ -1,5 +1,6 @@
 """FastAPI dependencies for authentication, workspace isolation, and RBAC."""
 
+import ipaddress
 import uuid
 from dataclasses import dataclass
 
@@ -29,13 +30,48 @@ class WorkspaceContext:
     role: WorkspaceRole
 
 
+def _is_trusted_proxy(peer_host: str | None, trusted_proxies: list[str]) -> bool:
+    if not peer_host or not trusted_proxies:
+        return False
+    try:
+        peer_ip = ipaddress.ip_address(peer_host)
+    except ValueError:
+        return peer_host in trusted_proxies
+    for candidate in trusted_proxies:
+        raw = candidate.strip()
+        if not raw:
+            continue
+        try:
+            if "/" in raw:
+                if peer_ip in ipaddress.ip_network(raw, strict=False):
+                    return True
+            elif peer_ip == ipaddress.ip_address(raw):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def get_client_ip(request: Request) -> str | None:
-    """Extract best-effort client IP address for audit trail."""
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:45]
-    if request.client:
-        return request.client.host[:45]
+    """Extract client IP, walking X-Forwarded-For right-to-left only from trusted proxies."""
+    peer_host = request.client.host if request.client else None
+    settings = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(settings, "settings", None)
+    trusted_proxies = list(getattr(app_settings, "trusted_proxy_ips", []) or [])
+    if _is_trusted_proxy(peer_host, trusted_proxies):
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            hops = [part.strip() for part in forwarded.split(",") if part.strip()]
+            for hop in reversed(hops):
+                if _is_trusted_proxy(hop, trusted_proxies):
+                    continue
+                try:
+                    ipaddress.ip_address(hop.split("%", 1)[0])
+                    return hop[:45]
+                except ValueError:
+                    break
+    if peer_host:
+        return peer_host[:45]
     return None
 
 
@@ -117,15 +153,16 @@ def get_workspace_context(
     )
 
 
-def require_permission(permission: Permission):
-    """Build a FastAPI dependency enforcing a specific workspace RBAC permission."""
+def require_permissions(*permissions: Permission):
+    """Build a FastAPI dependency enforcing every listed workspace RBAC permission."""
 
     def _dependency(
         request: Request,
         ctx: WorkspaceContext = Depends(get_workspace_context),
         db: Session = Depends(get_db),
     ) -> WorkspaceContext:
-        if not has_permission(ctx.role, permission):
+        missing = [perm for perm in permissions if not has_permission(ctx.role, perm)]
+        if missing:
             record_audit_event(
                 db,
                 action="authz.permission_denied",
@@ -136,7 +173,8 @@ def require_permission(permission: Permission):
                 actor_user_id=ctx.user.id,
                 actor_email=ctx.user.email,
                 metadata={
-                    "required_permission": permission.value,
+                    "required_permission": missing[0].value,
+                    "missing_permissions": [perm.value for perm in missing],
                     "actor_role": ctx.role.value,
                     "path": request.url.path,
                     "method": request.method,
@@ -152,3 +190,8 @@ def require_permission(permission: Permission):
         return ctx
 
     return _dependency
+
+
+def require_permission(permission: Permission):
+    """Build a FastAPI dependency enforcing a specific workspace RBAC permission."""
+    return require_permissions(permission)

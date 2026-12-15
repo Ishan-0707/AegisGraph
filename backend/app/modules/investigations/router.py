@@ -5,11 +5,15 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.exceptions import AppError
+from app.modules.ai_analyst.llm_client import check_analyst_rate_limit
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
     require_permission,
+    require_permissions,
 )
 from app.modules.auth.rbac import Permission
 from app.modules.investigations.schemas import (
@@ -223,12 +227,28 @@ async def generate_investigation_ai_summary_route(
     investigation_id: uuid.UUID,
     request: Request,
     db: Session = Depends(get_db),
-    ctx: WorkspaceContext = Depends(require_permission(Permission.INVESTIGATION_MANAGE)),
+    ctx: WorkspaceContext = Depends(
+        require_permissions(Permission.INVESTIGATION_MANAGE, Permission.ANALYST_ASK)
+    ),
 ) -> InvestigationAiSummaryResponse:
+    settings_state = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(settings_state, "settings", None)
+    resolved_settings = app_settings if isinstance(app_settings, Settings) else get_settings()
+    if not check_analyst_rate_limit(
+        resolved_settings,
+        workspace_id=str(ctx.workspace.id),
+        user_id=str(ctx.user.id),
+    ):
+        raise AppError(
+            "AI summary rate limit exceeded. Please wait before submitting another request.",
+            code="analyst_rate_limited",
+            status_code=429,
+        )
     return await generate_investigation_ai_summary_service(
         db,
         workspace_id=ctx.workspace.id,
         investigation_id=investigation_id,
         actor=ctx.user,
+        settings=resolved_settings,
         ip_address=get_client_ip(request),
     )

@@ -57,6 +57,10 @@ services:
       API_V1_PREFIX: ${API_V1_PREFIX:-/api/v1}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173"]}
+      TRUSTED_HOSTS: ${TRUSTED_HOSTS:-["localhost","127.0.0.1","testserver","backend"]}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-[]}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-60}
+      MUTATION_RATE_LIMIT_PER_MINUTE: ${MUTATION_RATE_LIMIT_PER_MINUTE:-60}
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://aegisgraph:change_me_local_dev_only@postgres:5432/aegisgraph}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-aegisgraph-local-dev-only-jwt-secret-change-in-prod-32bytes}
@@ -72,6 +76,8 @@ services:
       DEMO_WORKSPACE_NAME: ${DEMO_WORKSPACE_NAME:-AegisGraph Demo Environment}
       INGESTION_STORAGE_DIR: /var/lib/aegisgraph/ingestion
       SCANNER_TIMEOUT_SECONDS: ${SCANNER_TIMEOUT_SECONDS:-180}
+      GIT_CLONE_TIMEOUT_SECONDS: ${GIT_CLONE_TIMEOUT_SECONDS:-60}
+      ALLOWED_REPO_HOSTS: ${ALLOWED_REPO_HOSTS:-[]}
       LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
@@ -130,6 +136,8 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-aegisgraph-local-dev-only-jwt-secret-change-in-prod-32bytes}
       INGESTION_STORAGE_DIR: /var/lib/aegisgraph/ingestion
       SCANNER_TIMEOUT_SECONDS: ${SCANNER_TIMEOUT_SECONDS:-180}
+      GIT_CLONE_TIMEOUT_SECONDS: ${GIT_CLONE_TIMEOUT_SECONDS:-60}
+      ALLOWED_REPO_HOSTS: ${ALLOWED_REPO_HOSTS:-[]}
       LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}

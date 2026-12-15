@@ -4,7 +4,7 @@ import re
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
@@ -12,6 +12,7 @@ from app.modules.assets.models import Asset
 from app.modules.audit.service import record_audit_event
 from app.modules.auth.models import User
 from app.modules.auth.rbac import WorkspaceRole, can_manage_target_role
+from app.modules.vuln_intel.models import IntelSyncRun
 from app.modules.workspaces.models import Workspace, WorkspaceMembership
 from app.modules.workspaces.schemas import (
     MemberAddRequest,
@@ -270,6 +271,8 @@ def delete_or_archive_workspace(
         metadata={"deleted_workspace_id": ws_id_str, "name": ws_name},
         ip_address=ip_address,
     )
+    # Purge tenant IntelSyncRun history explicitly so ON DELETE SET NULL cannot orphan it
+    db.execute(delete(IntelSyncRun).where(IntelSyncRun.workspace_id == workspace.id))
     db.delete(workspace)
     db.commit()
 

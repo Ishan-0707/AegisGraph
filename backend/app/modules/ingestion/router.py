@@ -5,7 +5,9 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.rate_limit import enforce_rate_limit
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
@@ -38,10 +40,20 @@ from app.modules.ingestion.service import (
     list_packages,
     list_scans,
     register_repository_artifact,
-    upload_ingestion_artifact,
+    upload_ingestion_artifact_from_temp,
+)
+from app.modules.ingestion.validators import (
+    cleanup_temp_ingestion_file,
+    stream_ingestion_to_temp,
 )
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["Security Ingestion & Scans"])
+
+
+def _route_settings(request: Request) -> Settings:
+    override = getattr(getattr(request, "app", None), "state", None)
+    candidate = getattr(override, "settings", None)
+    return candidate if isinstance(candidate, Settings) else get_settings()
 
 
 @router.get(
@@ -72,19 +84,33 @@ async def upload_artifact(
     ctx: WorkspaceContext = Depends(require_permission(Permission.ARTIFACT_UPLOAD)),
     db: Session = Depends(get_db),
 ) -> IngestionArtifactOut:
-    raw_bytes = await file.read()
-    return upload_ingestion_artifact(
-        db,
-        workspace_id=ctx.workspace.id,
-        actor=ctx.user,
-        filename=file.filename,
-        content_type=file.content_type,
-        raw_bytes=raw_bytes,
-        declared_source_type=source_type,
-        asset_id=asset_id,
-        settings=request.app.state.settings,
-        ip_address=get_client_ip(request),
+    settings = _route_settings(request)
+    enforce_rate_limit(
+        settings,
+        bucket="ingestion_upload",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+        message="Upload rate limit exceeded. Please wait before submitting another artifact.",
     )
+    streamed = await stream_ingestion_to_temp(
+        file,
+        filename=file.filename,
+        settings=settings,
+    )
+    try:
+        return upload_ingestion_artifact_from_temp(
+            db,
+            workspace_id=ctx.workspace.id,
+            actor=ctx.user,
+            content_type=file.content_type,
+            streamed=streamed,
+            declared_source_type=source_type,
+            asset_id=asset_id,
+            settings=settings,
+            ip_address=get_client_ip(request),
+        )
+    finally:
+        cleanup_temp_ingestion_file(streamed.temp_path)
 
 
 @router.post(
@@ -100,12 +126,19 @@ def register_repository(
     ctx: WorkspaceContext = Depends(require_permission(Permission.ARTIFACT_UPLOAD)),
     db: Session = Depends(get_db),
 ) -> IngestionArtifactOut:
+    settings = _route_settings(request)
+    enforce_rate_limit(
+        settings,
+        bucket="ingestion_repo",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+    )
     return register_repository_artifact(
         db,
         workspace_id=ctx.workspace.id,
         actor=ctx.user,
         payload=payload,
-        settings=request.app.state.settings,
+        settings=settings,
         ip_address=get_client_ip(request),
     )
 
@@ -136,6 +169,13 @@ def create_scan(
     ctx: WorkspaceContext = Depends(require_permission(Permission.SCAN_CREATE)),
     db: Session = Depends(get_db),
 ) -> ScanJobDetailOut:
+    settings = _route_settings(request)
+    enforce_rate_limit(
+        settings,
+        bucket="ingestion_scan",
+        subject=f"{ctx.workspace.id}:{ctx.user.id}",
+        limit=settings.mutation_rate_limit_per_minute,
+    )
     return create_and_dispatch_scan(
         db,
         workspace_id=ctx.workspace.id,

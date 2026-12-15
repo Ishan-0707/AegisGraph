@@ -6,7 +6,10 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.exceptions import AppError
+from app.modules.ai_analyst.llm_client import check_analyst_rate_limit
 from app.modules.ai_analyst.schemas import (
     AnalystAskResponse,
     AnalystSessionDetailOut,
@@ -296,6 +299,9 @@ async def ask_analyst_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.ANALYST_ASK)),
 ) -> AnalystAskResponse:
+    settings_state = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(settings_state, "settings", None)
+    resolved_settings = app_settings if isinstance(app_settings, Settings) else get_settings()
     return await ask_analyst_question(
         db,
         workspace_id=ctx.workspace.id,
@@ -303,6 +309,7 @@ async def ask_analyst_route(
         actor_user_id=ctx.user.id,
         actor_email=ctx.user.email,
         payload=payload,
+        settings=resolved_settings,
         ip_address=get_client_ip(request),
     )
 
@@ -319,6 +326,19 @@ async def stream_analyst_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.ANALYST_ASK)),
 ) -> StreamingResponse:
+    settings_state = getattr(getattr(request, "app", None), "state", None)
+    app_settings = getattr(settings_state, "settings", None)
+    resolved_settings = app_settings if isinstance(app_settings, Settings) else get_settings()
+    if not check_analyst_rate_limit(
+        resolved_settings,
+        workspace_id=str(ctx.workspace.id),
+        user_id=str(ctx.user.id),
+    ):
+        raise AppError(
+            "Analyst query rate limit exceeded. Wait a moment before asking again.",
+            code="rate_limit_exceeded",
+            status_code=429,
+        )
     return StreamingResponse(
         stream_analyst_question(
             db,
@@ -327,6 +347,8 @@ async def stream_analyst_route(
             actor_user_id=ctx.user.id,
             actor_email=ctx.user.email,
             payload=payload,
+            settings=resolved_settings,
+            skip_rate_limit=True,
             ip_address=get_client_ip(request),
             is_disconnected=request.is_disconnected,
         ),

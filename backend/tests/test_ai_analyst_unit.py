@@ -177,6 +177,8 @@ def test_stix_threat_context_extraction_and_celery_registration() -> None:
 
 def test_gemini_and_ollama_provider_normalization_and_streaming() -> None:
     def gemini_handler(request: httpx.Request) -> httpx.Response:
+        assert "key=" not in str(request.url)
+        assert request.headers.get("x-goog-api-key") == "gemini-test-key"
         if "streamGenerateContent" in str(request.url):
             return httpx.Response(
                 200,

@@ -12,7 +12,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.modules.ai_analyst.correlator import (
     compute_intel_freshness,
     execute_workspace_correlation,
@@ -578,10 +578,11 @@ async def ask_analyst_question(
     actor_email: str | None,
     payload: AskAnalystRequest,
     llm_transport: httpx.AsyncBaseTransport | None = None,
+    settings: Settings | None = None,
     ip_address: str | None = None,
 ) -> AnalystAskResponse:
     """Retrieve grounded workspace evidence and answer via OpenRouter or fallback."""
-    settings = get_settings()
+    settings = settings or get_settings()
     sess = db.scalar(
         select(AnalystSession).where(
             AnalystSession.workspace_id == workspace_id,
@@ -778,11 +779,13 @@ async def stream_analyst_question(
     actor_email: str | None,
     payload: AskAnalystRequest,
     llm_transport: httpx.AsyncBaseTransport | None = None,
+    settings: Settings | None = None,
+    skip_rate_limit: bool = False,
     ip_address: str | None = None,
     is_disconnected: Any = None,
 ) -> AsyncIterator[str]:
     """Stream provider tokens and persist one grounded assistant message at completion."""
-    settings = get_settings()
+    settings = settings or get_settings()
     sess = db.scalar(
         select(AnalystSession).where(
             AnalystSession.workspace_id == workspace_id,
@@ -793,7 +796,7 @@ async def stream_analyst_question(
         yield 'event: error\ndata: {"message":"Analyst session not found in workspace."}\n\n'
         return
 
-    if not check_analyst_rate_limit(
+    if not skip_rate_limit and not check_analyst_rate_limit(
         settings,
         workspace_id=str(workspace_id),
         user_id=str(actor_user_id or "anonymous"),

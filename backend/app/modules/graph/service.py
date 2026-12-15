@@ -495,7 +495,7 @@ def trigger_graph_sync(
             return GraphSyncRunOut.model_validate(sync_run)
         except Exception as exc:  # noqa: BLE001
             sync_run.status = "failed"
-            sync_run.error_message = f"Failed to enqueue graph sync task: {exc}"
+            sync_run.error_message = f"Failed to enqueue graph sync task: {type(exc).__name__}"
             db.commit()
             raise AppError(
                 "Unable to enqueue graph synchronization task.",

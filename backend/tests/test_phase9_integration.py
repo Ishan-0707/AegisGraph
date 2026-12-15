@@ -95,10 +95,12 @@ def test_phase9_simulations_investigations_evidence_reports_e2e(
     tmp_path: Path,
 ) -> None:
     owner_email = f"p9-owner-{uuid.uuid4().hex[:8]}@example.com"
+    analyst_email = f"p9-analyst-{uuid.uuid4().hex[:8]}@example.com"
     viewer_email = f"p9-viewer-{uuid.uuid4().hex[:8]}@example.com"
     outsider_email = f"p9-outsider-{uuid.uuid4().hex[:8]}@example.com"
 
     owner_h = _auth_headers(client, owner_email, "Phase9 Owner")
+    analyst_h = _auth_headers(client, analyst_email, "Phase9 Analyst")
     viewer_h = _auth_headers(client, viewer_email, "Phase9 Viewer")
     outsider_h = _auth_headers(client, outsider_email, "Phase9 Outsider")
 
@@ -113,6 +115,14 @@ def test_phase9_simulations_investigations_evidence_reports_e2e(
         json={"name": f"Phase9 WS Beta {uuid.uuid4().hex[:6]}"},
     ).json()["id"]
 
+    assert (
+        client.post(
+            f"/api/v1/workspaces/{ws_a_id}/members",
+            headers=owner_h,
+            json={"email": analyst_email, "role": "analyst"},
+        ).status_code
+        == 201
+    )
     assert (
         client.post(
             f"/api/v1/workspaces/{ws_a_id}/members",
@@ -371,6 +381,26 @@ def test_phase9_simulations_investigations_evidence_reports_e2e(
         ).status_code
         == 201
     )
+
+    # Authorization on AI summary: Viewer (403), cross-workspace outsider (404), Analyst (200)
+    viewer_ai = client.post(
+        f"/api/v1/workspaces/{ws_a_id}/investigations/{inv_id}/ai-summary",
+        headers=viewer_h,
+    )
+    assert viewer_ai.status_code == 403
+
+    outsider_ai = client.post(
+        f"/api/v1/workspaces/{ws_a_id}/investigations/{inv_id}/ai-summary",
+        headers=outsider_h,
+    )
+    assert outsider_ai.status_code == 404
+
+    analyst_ai = client.post(
+        f"/api/v1/workspaces/{ws_a_id}/investigations/{inv_id}/ai-summary",
+        headers=analyst_h,
+    )
+    assert analyst_ai.status_code == 200
+    assert "Verified & Observed Evidence" in analyst_ai.json()["summary"]
 
     ai_sum = client.post(
         f"/api/v1/workspaces/{ws_a_id}/investigations/{inv_id}/ai-summary",
