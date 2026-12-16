@@ -86,12 +86,40 @@ def list_user_workspaces(
         stmt = stmt.where(Workspace.is_archived.is_(False))
 
     rows = db.execute(stmt).all()
+    if not rows:
+        return []
+
+    ws_ids = [ws.id for ws, _ in rows]
+    member_counts = dict(
+        db.execute(
+            select(WorkspaceMembership.workspace_id, func.count())
+            .where(WorkspaceMembership.workspace_id.in_(ws_ids))
+            .group_by(WorkspaceMembership.workspace_id)
+        ).all()
+    )
+    asset_counts = dict(
+        db.execute(
+            select(Asset.workspace_id, func.count())
+            .where(Asset.workspace_id.in_(ws_ids), Asset.is_archived.is_(False))
+            .group_by(Asset.workspace_id)
+        ).all()
+    )
+
     return [
-        _serialize_workspace(
-            db,
-            workspace=ws,
-            role=WorkspaceRole(membership.role),
-            user=user,
+        WorkspaceOut(
+            id=ws.id,
+            name=ws.name,
+            slug=ws.slug,
+            description=ws.description,
+            is_archived=ws.is_archived,
+            archived_at=ws.archived_at,
+            created_by=ws.created_by,
+            created_at=ws.created_at,
+            updated_at=ws.updated_at,
+            my_role=WorkspaceRole(membership.role),
+            is_default=user.default_workspace_id == ws.id,
+            member_count=int(member_counts.get(ws.id, 0)),
+            asset_count=int(asset_counts.get(ws.id, 0)),
         )
         for ws, membership in rows
     ]

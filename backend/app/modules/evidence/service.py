@@ -4,6 +4,7 @@ import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.exceptions import AppError
+from app.core.streaming import iter_file_chunks
 from app.modules.ai_analyst.models import AnalystSession, ThreatCorrelation
 from app.modules.assets.models import Asset
 from app.modules.attack_paths.models import AttackPath
@@ -495,7 +497,7 @@ def verify_evidence_integrity_service(
     )
 
 
-def prepare_evidence_download_service(
+def prepare_evidence_download_stream_service(
     db: Session,
     *,
     workspace_id: uuid.UUID,
@@ -503,8 +505,8 @@ def prepare_evidence_download_service(
     actor: User,
     settings: Settings,
     ip_address: str | None = None,
-) -> tuple[bytes, str, str]:
-    """Authorize, log custody download event, and return safe file bytes or JSON bundle."""
+) -> tuple[Path | None, bytes | None, int, str, str]:
+    """Authorize, log custody download event, and prepare chunked stream or JSON bundle."""
     record = db.scalar(
         select(EvidenceRecord).where(
             EvidenceRecord.workspace_id == workspace_id,
@@ -516,6 +518,8 @@ def prepare_evidence_download_service(
             "Evidence record not found in workspace.", code="evidence_not_found", status_code=404
         )
 
+    file_path: Path | None = None
+    payload_bytes: bytes | None = None
     if record.storage_rel_path:
         path = resolve_evidence_path(
             base_dir=settings.evidence_storage_dir,
@@ -527,7 +531,12 @@ def prepare_evidence_download_service(
                 code="evidence_file_missing",
                 status_code=404,
             )
-        payload_bytes = path.read_bytes()
+        hasher = hashlib.sha256()
+        for chunk in iter_file_chunks(path):
+            hasher.update(chunk)
+        sha = hasher.hexdigest()
+        size_bytes = path.stat().st_size
+        file_path = path
         filename = record.original_filename or f"evidence_{record.id}.bin"
         content_type = record.content_type or "application/octet-stream"
     else:
@@ -545,10 +554,11 @@ def prepare_evidence_download_service(
             "disclaimer": EVIDENCE_INTEGRITY_DISCLAIMER,
         }
         payload_bytes = json.dumps(bundle, indent=2).encode("utf-8")
+        sha = hashlib.sha256(payload_bytes).hexdigest()
+        size_bytes = len(payload_bytes)
         filename = f"evidence_{record.id}.json"
         content_type = "application/json"
 
-    sha = hashlib.sha256(payload_bytes).hexdigest()
     _record_custody(
         db,
         workspace_id=workspace_id,
@@ -569,7 +579,31 @@ def prepare_evidence_download_service(
         actor_user_id=actor.id,
         actor_email=actor.email,
         ip_address=ip_address,
-        metadata={"filename": filename, "sha256": sha},
+        metadata={"filename": filename, "sha256": sha, "size_bytes": size_bytes},
         commit=True,
     )
+    return file_path, payload_bytes, size_bytes, filename, content_type
+
+
+def prepare_evidence_download_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    evidence_id: uuid.UUID,
+    actor: User,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> tuple[bytes, str, str]:
+    """Authorize, log custody download event, and return safe file bytes or JSON bundle."""
+    file_path, payload_bytes, _, filename, content_type = prepare_evidence_download_stream_service(
+        db,
+        workspace_id=workspace_id,
+        evidence_id=evidence_id,
+        actor=actor,
+        settings=settings,
+        ip_address=ip_address,
+    )
+    if file_path is not None:
+        return file_path.read_bytes(), filename, content_type
+    assert payload_bytes is not None
     return payload_bytes, filename, content_type

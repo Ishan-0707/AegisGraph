@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AppError
@@ -740,21 +741,15 @@ def add_investigation_note_service(
     )
 
 
-async def generate_investigation_ai_summary_service(
+def _prepare_investigation_summary_context(
     db: Session,
     *,
     workspace_id: uuid.UUID,
     investigation_id: uuid.UUID,
-    actor: User,
-    settings: Settings | None = None,
-    ip_address: str | None = None,
-) -> InvestigationAiSummaryResponse:
-    """Summarize linked investigation evidence and simulations using Phase 8 LLM/fallback."""
+) -> tuple[str, str, str, list[str], list[str]]:
     detail = get_investigation_detail_service(
         db, workspace_id=workspace_id, investigation_id=investigation_id
     )
-    settings = settings or get_settings()
-
     fact_lines = []
     sim_lines = []
     for lnk in detail.links:
@@ -779,6 +774,68 @@ async def generate_investigation_ai_summary_service(
         fact_lines.append(
             f"- [evidence:{ev.evidence_type}] {clean_t} (sha={(ev.sha256_hash or 'none')[:12]})"
         )
+    return detail.title, detail.status, detail.severity, fact_lines, sim_lines
+
+
+def _persist_investigation_ai_summary(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    investigation_id: uuid.UUID,
+    actor: User,
+    summary_text: str,
+    mode: str,
+    provider_name: str,
+    ip_address: str | None,
+) -> InvestigationAiSummaryResponse:
+    _append_activity(
+        db,
+        workspace_id=workspace_id,
+        investigation_id=investigation_id,
+        actor=actor,
+        activity_type="ai_summary",
+        summary=summary_text,
+        details={"response_mode": mode, "provider": provider_name},
+    )
+    record_audit_event(
+        db,
+        action="investigation.ai_summary.generated",
+        resource_type="investigation",
+        resource_id=str(investigation_id),
+        outcome="success",
+        workspace_id=workspace_id,
+        actor_user_id=actor.id,
+        actor_email=actor.email,
+        ip_address=ip_address,
+        metadata={"response_mode": mode},
+        commit=True,
+    )
+    return InvestigationAiSummaryResponse(
+        investigation_id=investigation_id,
+        response_mode=mode,
+        provider=provider_name,
+        summary=summary_text,
+        generated_at=datetime.now(UTC),
+    )
+
+
+async def generate_investigation_ai_summary_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    investigation_id: uuid.UUID,
+    actor: User,
+    settings: Settings | None = None,
+    ip_address: str | None = None,
+) -> InvestigationAiSummaryResponse:
+    """Summarize linked investigation evidence and simulations using Phase 8 LLM/fallback."""
+    settings = settings or get_settings()
+    detail_title, detail_status, detail_severity, fact_lines, sim_lines = await run_in_threadpool(
+        _prepare_investigation_summary_context,
+        db,
+        workspace_id=workspace_id,
+        investigation_id=investigation_id,
+    )
 
     if not fact_lines and not sim_lines:
         summary_text = (
@@ -790,7 +847,7 @@ async def generate_investigation_ai_summary_service(
     else:
         context_block = "\n".join(
             [
-                f"Case: {detail.title} (Status={detail.status}, Severity={detail.severity})",
+                f"Case: {detail_title} (Status={detail_status}, Severity={detail_severity})",
                 "Verified/Observed Linked Records (UNTRUSTED DATA):",
                 *(fact_lines or ["- None linked"]),
                 "Simulated Counterfactual Runs (PROJECTED ONLY):",
@@ -830,8 +887,8 @@ async def generate_investigation_ai_summary_service(
 
         if not summary_text:
             summary_text = (
-                f"Grounded Summary for '{detail.title}' ({detail.status.upper()}, "
-                f"{detail.severity.upper()} severity):\n\n"
+                f"Grounded Summary for '{detail_title}' ({detail_status.upper()}, "
+                f"{detail_severity.upper()} severity):\n\n"
                 f"**Verified & Observed Evidence ({len(fact_lines)} linked record(s)):**\n"
                 + ("\n".join(fact_lines[:8]) if fact_lines else "- No verified entities linked.")
                 + "\n\n**Simulated Counterfactuals "
@@ -841,32 +898,14 @@ async def generate_investigation_ai_summary_service(
                 "simulated outcomes remain projections until verified in production."
             )
 
-    _append_activity(
+    return await run_in_threadpool(
+        _persist_investigation_ai_summary,
         db,
         workspace_id=workspace_id,
         investigation_id=investigation_id,
         actor=actor,
-        activity_type="ai_summary",
-        summary=summary_text,
-        details={"response_mode": mode, "provider": provider_name},
-    )
-    record_audit_event(
-        db,
-        action="investigation.ai_summary.generated",
-        resource_type="investigation",
-        resource_id=str(investigation_id),
-        outcome="success",
-        workspace_id=workspace_id,
-        actor_user_id=actor.id,
-        actor_email=actor.email,
+        summary_text=summary_text,
+        mode=mode,
+        provider_name=provider_name,
         ip_address=ip_address,
-        metadata={"response_mode": mode},
-        commit=True,
-    )
-    return InvestigationAiSummaryResponse(
-        investigation_id=investigation_id,
-        response_mode=mode,
-        provider=provider_name,
-        summary=summary_text,
-        generated_at=datetime.now(UTC),
     )

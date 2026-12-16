@@ -32,7 +32,11 @@ class _HealthExemptTrustedHostMiddleware:
         self.trusted_host = TrustedHostMiddleware(app, allowed_hosts=allowed_hosts)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope.get("type") == "http" and scope.get("path") == "/health":
+        if scope.get("type") == "http" and scope.get("path") in (
+            "/health",
+            "/health/live",
+            "/health/ready",
+        ):
             await self.app(scope, receive, send)
             return
         await self.trusted_host(scope, receive, send)
@@ -43,7 +47,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     settings = settings_override or get_settings()
     configure_logging(settings.log_level)
 
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, settings=settings)
     session_factory = build_session_factory(engine)
 
     @asynccontextmanager
@@ -153,11 +157,33 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     register_exception_handlers(application)
 
     @application.get(
+        "/health/live",
+        tags=["System"],
+        summary="Process liveness probe (does not query external dependencies)",
+    )
+    def root_liveness() -> JSONResponse:
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "alive",
+                "version": settings.app_version,
+                "environment": settings.app_env,
+            },
+        )
+
+    @application.get(
         "/health",
         tags=["System"],
         response_model=HealthResponse,
         responses={503: {"model": HealthResponse}},
-        summary="Root health probe reporting live PostgreSQL and Redis status",
+        summary="Root readiness probe reporting live PostgreSQL and Redis status",
+    )
+    @application.get(
+        "/health/ready",
+        tags=["System"],
+        response_model=HealthResponse,
+        responses={503: {"model": HealthResponse}},
+        summary="Readiness probe alias reporting live PostgreSQL and Redis status",
     )
     def root_health(request: Request) -> JSONResponse:
         payload = get_live_health(request.app.state.settings, request.app.state.db_engine)

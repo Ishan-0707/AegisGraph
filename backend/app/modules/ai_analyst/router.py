@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
@@ -329,11 +330,13 @@ async def stream_analyst_route(
     settings_state = getattr(getattr(request, "app", None), "state", None)
     app_settings = getattr(settings_state, "settings", None)
     resolved_settings = app_settings if isinstance(app_settings, Settings) else get_settings()
-    if not check_analyst_rate_limit(
+    allowed = await run_in_threadpool(
+        check_analyst_rate_limit,
         resolved_settings,
         workspace_id=str(ctx.workspace.id),
         user_id=str(ctx.user.id),
-    ):
+    )
+    if not allowed:
         raise AppError(
             "Analyst query rate limit exceeded. Wait a moment before asking again.",
             code="rate_limit_exceeded",

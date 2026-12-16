@@ -14,11 +14,14 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.exceptions import AppError
+from app.core.streaming import iter_file_chunks
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
@@ -37,7 +40,7 @@ from app.modules.evidence.service import (
     create_reference_evidence_service,
     get_evidence_detail_service,
     list_evidence_service,
-    prepare_evidence_download_service,
+    prepare_evidence_download_stream_service,
     upload_evidence_file_service,
     verify_evidence_integrity_service,
 )
@@ -104,7 +107,8 @@ async def upload_evidence_route(
             filename=file.filename,
             settings=settings,
         )
-        return upload_evidence_file_service(
+        return await run_in_threadpool(
+            upload_evidence_file_service,
             db,
             workspace_id=ctx.workspace.id,
             actor=ctx.user,
@@ -204,19 +208,31 @@ def download_evidence_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.EVIDENCE_READ)),
 ) -> Response:
-    payload_bytes, filename, content_type = prepare_evidence_download_service(
-        db,
-        workspace_id=ctx.workspace.id,
-        evidence_id=evidence_id,
-        actor=ctx.user,
-        settings=_route_settings(request),
-        ip_address=get_client_ip(request),
+    file_path, payload_bytes, size_bytes, filename, content_type = (
+        prepare_evidence_download_stream_service(
+            db,
+            workspace_id=ctx.workspace.id,
+            evidence_id=evidence_id,
+            actor=ctx.user,
+            settings=_route_settings(request),
+            ip_address=get_client_ip(request),
+        )
     )
+    safe_name = filename.replace('"', "").replace("\n", "").replace("\r", "")
+    headers = {
+        "Content-Disposition": f'attachment; filename="{safe_name}"',
+        "Content-Length": str(size_bytes),
+        "X-Content-Type-Options": "nosniff",
+    }
+    if file_path is not None:
+        return StreamingResponse(
+            iter_file_chunks(file_path),
+            media_type=content_type,
+            headers=headers,
+        )
+    assert payload_bytes is not None
     return Response(
         content=payload_bytes,
         media_type=content_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )

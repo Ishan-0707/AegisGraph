@@ -143,6 +143,7 @@ def sync_workspace_graph(
     workspace_id: uuid.UUID,
     triggered_by: uuid.UUID | None = None,
     sync_run: GraphSyncRun | None = None,
+    raise_on_error: bool = False,
 ) -> GraphSyncRun:
     """Materialize factual Phase 2-4 entities and relationships into graph tables."""
     started_perf = time.perf_counter()
@@ -726,6 +727,8 @@ def sync_workspace_graph(
         db.refresh(sync_run)
         return sync_run
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         db.rollback()
         failed_at = datetime.now(UTC)
         sync_run.status = "failed"

@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -300,8 +300,11 @@ def execute_attack_path_analysis(
     *,
     run: AttackPathAnalysisRun,
     auto_detect_entry_points: bool = True,
+    raise_on_error: bool = False,
 ) -> AttackPathAnalysisRun:
     """Run deterministic graph path discovery, scoring, chokepoints & remediation persistence."""
+    if run.status == "completed":
+        return run
     started_perf = time.perf_counter()
     run.status = "running"
     run.started_at = datetime.now(UTC)
@@ -505,6 +508,8 @@ def execute_attack_path_analysis(
         db.refresh(run)
         return run
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         db.rollback()
         run.status = "failed"
         run.error_message = str(exc)[:1000]
@@ -558,15 +563,38 @@ def trigger_attack_path_analysis(
     if payload.run_async:
         from app.modules.attack_paths.tasks import run_attack_path_analysis_task
 
-        task = run_attack_path_analysis_task.delay(
-            str(run.id),
-            str(workspace_id),
-            payload.auto_detect_entry_points,
-        )
-        run.celery_task_id = task.id
-        db.commit()
-        db.refresh(run)
-        return AttackPathAnalysisRunOut.model_validate(run)
+        try:
+            task = run_attack_path_analysis_task.delay(
+                str(run.id),
+                str(workspace_id),
+                payload.auto_detect_entry_points,
+            )
+            run.celery_task_id = task.id
+            db.commit()
+            db.refresh(run)
+            return AttackPathAnalysisRunOut.model_validate(run)
+        except Exception as exc:  # noqa: BLE001
+            run.status = "failed"
+            run.error_message = f"Failed to enqueue attack-path analysis task: {type(exc).__name__}"
+            run.completed_at = datetime.now(UTC)
+            record_audit_event(
+                db,
+                action="attack_path.analysis_dispatch_failed",
+                resource_type="attack_path_analysis_run",
+                resource_id=str(run.id),
+                workspace_id=workspace_id,
+                actor_user_id=actor.id,
+                actor_email=actor.email,
+                outcome="failure",
+                ip_address=ip_address,
+                metadata={"error_type": type(exc).__name__},
+            )
+            db.commit()
+            raise AppError(
+                "Unable to enqueue attack-path analysis task to background worker.",
+                code="attack_path_dispatch_failed",
+                status_code=503,
+            ) from exc
 
     completed = execute_attack_path_analysis(
         db,
@@ -698,14 +726,19 @@ def list_candidate_paths(
         else:
             stmt = stmt.where(AttackPath.id.in_([]))
 
-    all_matching = list(
+    total = int(db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+    offset = (page - 1) * page_size
+    page_items = list(
         db.scalars(
-            stmt.order_by(AttackPath.overall_risk_score.desc(), AttackPath.hop_count.asc())
+            stmt.order_by(
+                AttackPath.overall_risk_score.desc(),
+                AttackPath.hop_count.asc(),
+                AttackPath.id.asc(),
+            )
+            .offset(offset)
+            .limit(page_size)
         ).all()
     )
-    total = len(all_matching)
-    offset = (page - 1) * page_size
-    page_items = all_matching[offset : offset + page_size]
 
     return AttackPathListResponse(
         analysis_run=AttackPathAnalysisRunOut.model_validate(run),

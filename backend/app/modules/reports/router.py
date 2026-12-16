@@ -3,10 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
+from app.core.streaming import iter_file_chunks
 from app.modules.auth.dependencies import (
     WorkspaceContext,
     get_client_ip,
@@ -22,11 +24,11 @@ from app.modules.reports.schemas import (
     ReportType,
 )
 from app.modules.reports.service import (
-    export_report_bytes_service,
     generate_report_service,
     get_report_detail_service,
     list_report_templates_service,
     list_reports_service,
+    prepare_report_download_stream_service,
 )
 
 router = APIRouter(
@@ -127,7 +129,7 @@ def download_report_route(
     db: Session = Depends(get_db),
     ctx: WorkspaceContext = Depends(require_permission(Permission.REPORT_READ)),
 ) -> Response:
-    raw, filename, media_type = export_report_bytes_service(
+    file_path, raw, size_bytes, filename, media_type = prepare_report_download_stream_service(
         db,
         workspace_id=ctx.workspace.id,
         report_id=report_id,
@@ -136,11 +138,21 @@ def download_report_route(
         settings=_route_settings(request),
         ip_address=get_client_ip(request),
     )
+    safe_name = filename.replace('"', "").replace("\n", "").replace("\r", "")
+    headers = {
+        "Content-Disposition": f'attachment; filename="{safe_name}"',
+        "Content-Length": str(size_bytes),
+        "X-Content-Type-Options": "nosniff",
+    }
+    if file_path is not None:
+        return StreamingResponse(
+            iter_file_chunks(file_path),
+            media_type=media_type,
+            headers=headers,
+        )
+    assert raw is not None
     return Response(
         content=raw,
         media_type=media_type,
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "X-Content-Type-Options": "nosniff",
-        },
+        headers=headers,
     )

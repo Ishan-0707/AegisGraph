@@ -123,8 +123,15 @@ def get_vulnerability_summary(
     db: Session, *, workspace_id: uuid.UUID
 ) -> VulnerabilitySummaryResponse:
     """Compute workspace-scoped KPIs for the Vulnerability Intelligence Dashboard."""
-    rows = db.scalars(
-        select(VulnerabilityFinding).where(VulnerabilityFinding.workspace_id == workspace_id)
+    rows = db.execute(
+        select(
+            VulnerabilityFinding.priority_level,
+            VulnerabilityFinding.scanner_severity,
+            VulnerabilityFinding.triage_status,
+            VulnerabilityFinding.enrichment_status,
+            VulnerabilityFinding.is_kev,
+            VulnerabilityFinding.epss_probability,
+        ).where(VulnerabilityFinding.workspace_id == workspace_id)
     ).all()
 
     by_priority = {"critical": 0, "high": 0, "medium": 0, "low": 0, "unrated": 0}
@@ -148,21 +155,28 @@ def get_vulnerability_summary(
     kev_count = 0
     outstanding = 0
 
-    for r in rows:
-        by_priority[r.priority_level] = by_priority.get(r.priority_level, 0) + 1
-        by_severity[r.scanner_severity] = by_severity.get(r.scanner_severity, 0) + 1
-        by_triage[r.triage_status] = by_triage.get(r.triage_status, 0) + 1
-        by_enrichment[r.enrichment_status] = by_enrichment.get(r.enrichment_status, 0) + 1
-        if r.is_kev:
+    for (
+        priority_level,
+        scanner_severity,
+        triage_status,
+        enrichment_status,
+        is_kev,
+        epss_prob,
+    ) in rows:
+        by_priority[priority_level] = by_priority.get(priority_level, 0) + 1
+        by_severity[scanner_severity] = by_severity.get(scanner_severity, 0) + 1
+        by_triage[triage_status] = by_triage.get(triage_status, 0) + 1
+        by_enrichment[enrichment_status] = by_enrichment.get(enrichment_status, 0) + 1
+        if is_kev:
             kev_count += 1
-        if r.triage_status in ("new", "acknowledged", "in_progress"):
+        if triage_status in ("new", "acknowledged", "in_progress"):
             outstanding += 1
 
-        if r.epss_probability is None:
+        if epss_prob is None:
             epss_dist["unavailable"] += 1
-        elif r.epss_probability >= 0.7:
+        elif epss_prob >= 0.7:
             epss_dist["high_ge_0_7"] += 1
-        elif r.epss_probability >= 0.3:
+        elif epss_prob >= 0.3:
             epss_dist["medium_0_3_to_0_7"] += 1
         else:
             epss_dist["low_lt_0_3"] += 1

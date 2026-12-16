@@ -14,7 +14,8 @@ from sqlalchemy.exc import OperationalError
 
 from app.core.celery_app import celery_app
 from app.core.config import get_settings
-from app.core.database import build_engine, build_session_factory
+from app.core.database import celery_db_session
+from app.core.exceptions import AppError
 from app.modules.assets import models as _assets_models  # noqa: F401
 from app.modules.audit import models as _audit_models  # noqa: F401
 from app.modules.audit.service import record_audit_event
@@ -236,13 +237,15 @@ def _run_report_normalization(
     )
 
 
-def execute_scan_job_sync(db, *, scan_job_id: uuid.UUID, settings: Any) -> str:
+def execute_scan_job_sync(
+    db, *, scan_job_id: uuid.UUID, settings: Any, raise_on_error: bool = False
+) -> str:
     """Execute all requested scanners for a ScanJob synchronously inside a DB session."""
     job = db.scalar(select(ScanJob).where(ScanJob.id == scan_job_id))
     if job is None:
         return "missing"
-    if job.status == "cancelled":
-        return "cancelled"
+    if job.status in ("cancelled", "completed", "completed_with_errors"):
+        return job.status
 
     artifact = (
         db.scalar(select(IngestionArtifact).where(IngestionArtifact.id == job.artifact_id))
@@ -278,26 +281,38 @@ def execute_scan_job_sync(db, *, scan_job_id: uuid.UUID, settings: Any) -> str:
             work_dir = Path(tmp)
             target_path, is_sbom = _prepare_target(artifact, work_dir, settings)
 
-            # Extract packages directly if artifact is CycloneDX or SPDX SBOM
+            # Extract packages directly if artifact is CycloneDX or SPDX SBOM (idempotent on retry)
             if is_sbom and artifact.sbom_format:
-                sbom_json = json.loads(target_path.read_text(encoding="utf-8"))
-                sbom_pkgs = parse_sbom_packages(sbom_json, artifact.sbom_format)
-                for pkg in sbom_pkgs:
-                    db.add(
-                        AssetPackage(
-                            workspace_id=job.workspace_id,
-                            asset_id=job.asset_id,
-                            scan_job_id=job.id,
-                            artifact_id=job.artifact_id,
-                            name=pkg.name,
-                            version=pkg.version,
-                            ecosystem=pkg.ecosystem,
-                            purl=pkg.purl,
-                            license=pkg.license,
-                            source_format=pkg.source_format,
+                already_has_sbom_pkgs = (
+                    db.scalar(
+                        select(AssetPackage.id)
+                        .where(
+                            AssetPackage.scan_job_id == job.id,
+                            AssetPackage.source_format == artifact.sbom_format,
                         )
+                        .limit(1)
                     )
-                db.flush()
+                    is not None
+                )
+                if not already_has_sbom_pkgs:
+                    sbom_json = json.loads(target_path.read_text(encoding="utf-8"))
+                    sbom_pkgs = parse_sbom_packages(sbom_json, artifact.sbom_format)
+                    for pkg in sbom_pkgs:
+                        db.add(
+                            AssetPackage(
+                                workspace_id=job.workspace_id,
+                                asset_id=job.asset_id,
+                                scan_job_id=job.id,
+                                artifact_id=job.artifact_id,
+                                name=pkg.name,
+                                version=pkg.version,
+                                ecosystem=pkg.ecosystem,
+                                purl=pkg.purl,
+                                license=pkg.license,
+                                source_format=pkg.source_format,
+                            )
+                        )
+                    db.flush()
 
             for scanner_name in job.scanners_requested:
                 db.refresh(job)
@@ -307,6 +322,12 @@ def execute_scan_job_sync(db, *, scan_job_id: uuid.UUID, settings: Any) -> str:
 
                 ex = exec_by_name.get(scanner_name)
                 if ex is None:
+                    continue
+                if ex.status == "succeeded":
+                    succeeded_count += 1
+                    total_findings += int(ex.findings_count or 0)
+                    continue
+                if ex.status in ("skipped", "cancelled"):
                     continue
                 ex.status = "running"
                 ex.started_at = datetime.now(UTC)
@@ -376,6 +397,8 @@ def execute_scan_job_sync(db, *, scan_job_id: uuid.UUID, settings: Any) -> str:
                 db.commit()
 
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         logger.exception("Scan job %s failed during preparation or execution", scan_job_id)
         job.status = "failed"
         job.error_message = redact_secrets(str(exc), max_len=1000)
@@ -471,18 +494,56 @@ def execute_scan_job_sync(db, *, scan_job_id: uuid.UUID, settings: Any) -> str:
     return job.status
 
 
-@celery_app.task(bind=True, name="aegisgraph.run_scan_job", max_retries=2, default_retry_delay=5)
+@celery_app.task(bind=True, name="aegisgraph.run_scan_job", max_retries=2, default_retry_delay=15)
 def run_scan_job(self, scan_job_id: str) -> str:
     """Celery task entrypoint executing a workspace ScanJob."""
     settings = get_settings()
-    engine = build_engine(settings.database_url)
-    session_factory = build_session_factory(engine)
-    db = session_factory()
-    try:
-        return execute_scan_job_sync(db, scan_job_id=uuid.UUID(scan_job_id), settings=settings)
-    except OperationalError as exc:
-        logger.warning("Transient database error on scan %s, retrying: %s", scan_job_id, exc)
-        raise self.retry(exc=exc) from exc
-    finally:
-        db.close()
-        engine.dispose()
+    job_uuid = uuid.UUID(scan_job_id)
+    with celery_db_session(settings) as db:
+        try:
+            return execute_scan_job_sync(
+                db, scan_job_id=job_uuid, settings=settings, raise_on_error=True
+            )
+        except Exception as exc:  # noqa: BLE001
+            is_permanent = isinstance(exc, (AppError, ValueError))
+            retries_exhausted = int(self.request.retries) >= int(self.max_retries)
+            db.rollback()
+            if isinstance(exc, OperationalError) and not retries_exhausted:
+                logger.warning(
+                    "Transient database error on scan %s, retrying: %s",
+                    scan_job_id,
+                    type(exc).__name__,
+                )
+                raise self.retry(
+                    exc=exc, countdown=15 * (2**int(self.request.retries))
+                ) from exc
+            if not is_permanent and not retries_exhausted:
+                raise self.retry(
+                    exc=exc, countdown=15 * (2**int(self.request.retries))
+                ) from exc
+            job = db.scalar(select(ScanJob).where(ScanJob.id == job_uuid))
+            if job is not None and job.status not in (
+                "completed",
+                "completed_with_errors",
+                "cancelled",
+            ):
+                job.status = "failed"
+                job.error_message = redact_secrets(str(exc), max_len=500)
+                job.completed_at = datetime.now(UTC)
+                record_audit_event(
+                    db,
+                    action="scan.failed",
+                    resource_type="scan_job",
+                    resource_id=str(job.id),
+                    outcome="failure",
+                    workspace_id=job.workspace_id,
+                    actor_user_id=job.created_by,
+                    metadata={
+                        "attempt": int(self.request.retries) + 1,
+                        "permanent_failure": is_permanent,
+                        "attempts_exhausted": retries_exhausted and not is_permanent,
+                        "error": redact_secrets(str(exc), max_len=300),
+                    },
+                    commit=True,
+                )
+            raise

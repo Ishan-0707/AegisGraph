@@ -231,7 +231,7 @@ def get_report_detail_service(
     return GeneratedReportOut.model_validate(row)
 
 
-def export_report_bytes_service(
+def prepare_report_download_stream_service(
     db: Session,
     *,
     workspace_id: uuid.UUID,
@@ -240,7 +240,8 @@ def export_report_bytes_service(
     actor: User,
     settings: Settings,
     ip_address: str | None = None,
-) -> tuple[bytes, str, str]:
+) -> tuple[Path | None, bytes | None, int, str, str]:
+    """Authorize, audit export event, and prepare chunked stream or on-demand bytes."""
     row = db.scalar(
         select(GeneratedReport).where(
             GeneratedReport.workspace_id == workspace_id,
@@ -258,15 +259,20 @@ def export_report_bytes_service(
     if fmt not in ("json", "pdf", "markdown"):
         raise AppError("Unsupported export format.", code="invalid_report_format", status_code=422)
 
+    file_path: Path | None = None
+    raw: bytes | None = None
     if fmt == row.report_format and row.file_rel_path:
         root = Path(settings.reports_storage_dir).resolve()
         candidate = (root / row.file_rel_path).resolve()
         if candidate.is_relative_to(root) and candidate.exists():
-            raw = candidate.read_bytes()
+            file_path = candidate
+            size_bytes = candidate.stat().st_size
         else:
             raw = _render_on_demand(row.content_json, fmt)
+            size_bytes = len(raw)
     else:
         raw = _render_on_demand(row.content_json, fmt)
+        size_bytes = len(raw)
 
     ext = "md" if fmt == "markdown" else fmt
     media = (
@@ -286,9 +292,34 @@ def export_report_bytes_service(
         actor_user_id=actor.id,
         actor_email=actor.email,
         ip_address=ip_address,
-        metadata={"export_format": fmt, "filename": filename},
+        metadata={"export_format": fmt, "filename": filename, "size_bytes": size_bytes},
         commit=True,
     )
+    return file_path, raw, size_bytes, filename, media
+
+
+def export_report_bytes_service(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    report_id: uuid.UUID,
+    export_format: str | None,
+    actor: User,
+    settings: Settings,
+    ip_address: str | None = None,
+) -> tuple[bytes, str, str]:
+    file_path, raw, _, filename, media = prepare_report_download_stream_service(
+        db,
+        workspace_id=workspace_id,
+        report_id=report_id,
+        export_format=export_format,
+        actor=actor,
+        settings=settings,
+        ip_address=ip_address,
+    )
+    if file_path is not None:
+        return file_path.read_bytes(), filename, media
+    assert raw is not None
     return raw, filename, media
 
 

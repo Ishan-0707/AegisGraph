@@ -14,8 +14,10 @@ import torch
 from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
+from app.core.exceptions import AppError
 from app.modules.assets.models import Asset
 from app.modules.attack_paths.models import AttackPath, AttackPathAnalysisRun, AttackPathStep
 from app.modules.audit.models import AuditLog
@@ -256,7 +258,38 @@ async def ingest_telemetry_csv(
     ip_address: str | None = None,
 ) -> TelemetryIngestResponse:
     """Parse bounded CSV telemetry upload safely without executing untrusted data."""
-    raw = await file.read(MAX_CSV_BYTES + 1)
+    try:
+        raw = await file.read(MAX_CSV_BYTES + 1)
+        if len(raw) > MAX_CSV_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="CSV upload exceeds 2 MB limit.",
+            )
+        return await run_in_threadpool(
+            parse_and_ingest_telemetry_csv_bytes,
+            db,
+            workspace_id=workspace_id,
+            actor_user_id=actor_user_id,
+            actor_email=actor_email,
+            raw=raw,
+            filename=(file.filename or "upload.csv")[:120],
+            ip_address=ip_address,
+        )
+    finally:
+        await file.close()
+
+
+def parse_and_ingest_telemetry_csv_bytes(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None,
+    actor_email: str | None,
+    raw: bytes,
+    filename: str,
+    ip_address: str | None = None,
+) -> TelemetryIngestResponse:
+    """Synchronous bounded CSV telemetry parser invoked off the async event loop."""
     if len(raw) > MAX_CSV_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -332,7 +365,7 @@ async def ingest_telemetry_csv(
                 is_synthetic=is_syn,
                 label=lbl_val,
                 event_timestamp=ts_val,
-                raw_payload={"csv_filename": (file.filename or "upload.csv")[:120]},
+                raw_payload={"csv_filename": filename[:120]},
             )
         )
 
@@ -506,6 +539,7 @@ def execute_training_run(
     run: MLTrainingRun,
     contamination: float = 0.12,
     epochs: int = 35,
+    raise_on_error: bool = False,
 ) -> MLTrainingRun:
     """Execute reproducible chronological feature prep, ML/DL training, and evaluation."""
     settings = get_settings()
@@ -730,6 +764,8 @@ def execute_training_run(
         db.refresh(run)
         return run
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         db.rollback()
         run.status = "failed"
         run.error_message = str(exc)[:1000]
@@ -763,15 +799,38 @@ def trigger_ml_training(
     if request.run_async:
         from app.modules.ml_detection.tasks import run_ml_training_task
 
-        task = run_ml_training_task.delay(
-            str(run.id),
-            str(workspace_id),
-            request.contamination,
-            request.epochs,
-        )
-        run.celery_task_id = task.id
-        db.commit()
-        db.refresh(run)
+        try:
+            task = run_ml_training_task.delay(
+                str(run.id),
+                str(workspace_id),
+                request.contamination,
+                request.epochs,
+            )
+            run.celery_task_id = task.id
+            db.commit()
+            db.refresh(run)
+        except Exception as exc:  # noqa: BLE001
+            run.status = "failed"
+            run.error_message = f"Failed to enqueue ML training task: {type(exc).__name__}"
+            run.completed_at = datetime.now(UTC)
+            record_audit_event(
+                db,
+                action="ml.training.dispatch_failed",
+                resource_type="ml_training_run",
+                resource_id=str(run.id),
+                outcome="failure",
+                workspace_id=workspace_id,
+                actor_user_id=actor_user_id,
+                actor_email=actor_email,
+                metadata={"error_type": type(exc).__name__},
+                ip_address=ip_address,
+            )
+            db.commit()
+            raise AppError(
+                "Unable to enqueue ML training task to background worker.",
+                code="ml_training_dispatch_failed",
+                status_code=503,
+            ) from exc
     else:
         run = execute_training_run(
             db,
@@ -1157,12 +1216,31 @@ def trigger_threat_detection(
     if request.run_async:
         from app.modules.ml_detection.tasks import run_ml_detection_task
 
-        run_ml_detection_task.delay(
-            str(workspace_id),
-            request.max_events,
-            request.anomaly_threshold,
-            request.probability_threshold,
-        )
+        try:
+            run_ml_detection_task.delay(
+                str(workspace_id),
+                request.max_events,
+                request.anomaly_threshold,
+                request.probability_threshold,
+            )
+        except Exception as exc:  # noqa: BLE001
+            record_audit_event(
+                db,
+                action="ml.detection.dispatch_failed",
+                resource_type="threat_detection",
+                outcome="failure",
+                workspace_id=workspace_id,
+                actor_user_id=actor_user_id,
+                actor_email=actor_email,
+                metadata={"error_type": type(exc).__name__},
+                ip_address=ip_address,
+                commit=True,
+            )
+            raise AppError(
+                "Unable to enqueue threat detection task to background worker.",
+                code="ml_detection_dispatch_failed",
+                status_code=503,
+            ) from exc
         res = RunDetectionResponse(
             events_scored=0,
             detections_created=0,

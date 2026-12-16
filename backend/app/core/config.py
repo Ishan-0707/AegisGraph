@@ -44,7 +44,15 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="postgresql+psycopg://aegisgraph:change_me_local_dev_only@localhost:5434/aegisgraph"
     )
+    db_pool_size: int = Field(default=10, ge=2, le=100)
+    db_max_overflow: int = Field(default=10, ge=0, le=100)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=7200)
+    db_pool_timeout_seconds: int = Field(default=15, ge=2, le=60)
+    db_statement_timeout_ms: int = Field(default=30000, ge=1000, le=300000)
+    worker_db_statement_timeout_ms: int = Field(default=120000, ge=5000, le=600000)
     redis_url: str = Field(default="redis://localhost:6379/0")
+    celery_broker_connection_timeout_seconds: int = Field(default=3, ge=1, le=30)
+    celery_worker_max_tasks_per_child: int = Field(default=100, ge=10, le=1000)
 
     jwt_secret_key: str = Field(default=_DEV_DEFAULT_JWT_SECRET, min_length=32)
     jwt_algorithm: Literal["HS256"] = "HS256"

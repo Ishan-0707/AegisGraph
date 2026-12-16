@@ -4,6 +4,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
@@ -85,20 +86,23 @@ async def upload_artifact(
     db: Session = Depends(get_db),
 ) -> IngestionArtifactOut:
     settings = _route_settings(request)
-    enforce_rate_limit(
+    await run_in_threadpool(
+        enforce_rate_limit,
         settings,
         bucket="ingestion_upload",
         subject=f"{ctx.workspace.id}:{ctx.user.id}",
         limit=settings.mutation_rate_limit_per_minute,
         message="Upload rate limit exceeded. Please wait before submitting another artifact.",
     )
-    streamed = await stream_ingestion_to_temp(
-        file,
-        filename=file.filename,
-        settings=settings,
-    )
+    streamed = None
     try:
-        return upload_ingestion_artifact_from_temp(
+        streamed = await stream_ingestion_to_temp(
+            file,
+            filename=file.filename,
+            settings=settings,
+        )
+        return await run_in_threadpool(
+            upload_ingestion_artifact_from_temp,
             db,
             workspace_id=ctx.workspace.id,
             actor=ctx.user,
@@ -110,7 +114,9 @@ async def upload_artifact(
             ip_address=get_client_ip(request),
         )
     finally:
-        cleanup_temp_ingestion_file(streamed.temp_path)
+        if streamed is not None:
+            cleanup_temp_ingestion_file(streamed.temp_path)
+        await file.close()
 
 
 @router.post(
@@ -150,10 +156,12 @@ def register_repository(
 )
 def get_artifacts(
     workspace_id: uuid.UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
     ctx: WorkspaceContext = Depends(require_permission(Permission.SCAN_READ)),
     db: Session = Depends(get_db),
 ) -> list[IngestionArtifactOut]:
-    return list_artifacts(db, workspace_id=ctx.workspace.id)
+    return list_artifacts(db, workspace_id=ctx.workspace.id, limit=limit, offset=offset)
 
 
 @router.post(

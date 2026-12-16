@@ -265,12 +265,21 @@ def register_repository_artifact(
     return IngestionArtifactOut.model_validate(artifact)
 
 
-def list_artifacts(db: Session, *, workspace_id: uuid.UUID) -> list[IngestionArtifactOut]:
+def list_artifacts(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[IngestionArtifactOut]:
+    bounded_limit = max(1, min(limit, 200))
+    bounded_offset = max(0, offset)
     rows = db.scalars(
         select(IngestionArtifact)
         .where(IngestionArtifact.workspace_id == workspace_id)
-        .order_by(IngestionArtifact.created_at.desc())
-        .limit(50)
+        .order_by(IngestionArtifact.created_at.desc(), IngestionArtifact.id.asc())
+        .offset(bounded_offset)
+        .limit(bounded_limit)
     ).all()
     return [IngestionArtifactOut.model_validate(row) for row in rows]
 

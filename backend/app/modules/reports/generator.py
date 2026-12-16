@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.ai_analyst.models import ThreatCorrelation
@@ -148,118 +148,168 @@ def build_report_payload(
         "What-if simulations do not modify production assets or guarantee risk elimination.",
     ]
 
-    # Load workspace baseline aggregates used across report types
-    assets = list(
-        db.scalars(
-            select(Asset).where(
-                Asset.workspace_id == report.workspace_id,
-                Asset.is_archived.is_(False),
-            )
-        ).all()
-    )
+    rtype = report.report_type
+    asset_count = 0
+    vulns: list[VulnerabilityFinding] = []
+    paths: list[AttackPath] = []
+    chokepoints: list[AttackPathChokepoint] = []
+    remediations: list[AttackPathRemediation] = []
+    detections: list[ThreatDetection] = []
+    models: list[MLModelVersion] = []
+    correlations: list[ThreatCorrelation] = []
+    simulations: list[SimulationRun] = []
+    investigations: list[Investigation] = []
 
-    vuln_filters: list[Any] = [
-        VulnerabilityFinding.workspace_id == report.workspace_id,
-        *_period_filters(VulnerabilityFinding.created_at, report.period_start, report.period_end),
-    ]
-    vulns = list(
-        db.scalars(
-            select(VulnerabilityFinding)
-            .where(*vuln_filters)
-            .order_by(VulnerabilityFinding.priority_score.desc())
-        ).all()
-    )
+    if rtype in ("workspace_posture", "vulnerability_remediation"):
+        asset_count = int(
+            db.scalar(
+                select(func.count())
+                .select_from(Asset)
+                .where(
+                    Asset.workspace_id == report.workspace_id,
+                    Asset.is_archived.is_(False),
+                )
+            )
+            or 0
+        )
+        vulns = list(
+            db.scalars(
+                select(VulnerabilityFinding)
+                .where(
+                    VulnerabilityFinding.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        VulnerabilityFinding.created_at,
+                        report.period_start,
+                        report.period_end,
+                    ),
+                )
+                .order_by(VulnerabilityFinding.priority_score.desc())
+            ).all()
+        )
 
-    path_filters: list[Any] = [
-        AttackPath.workspace_id == report.workspace_id,
-        *_period_filters(AttackPath.created_at, report.period_start, report.period_end),
-    ]
-    paths = list(
-        db.scalars(
-            select(AttackPath)
-            .where(*path_filters)
-            .order_by(AttackPath.overall_risk_score.desc())
-        ).all()
-    )
-    chokepoints = list(
-        db.scalars(
-            select(AttackPathChokepoint)
-            .where(
-                AttackPathChokepoint.workspace_id == report.workspace_id,
-                *_period_filters(
-                    AttackPathChokepoint.created_at, report.period_start, report.period_end
-                ),
-            )
-            .order_by(AttackPathChokepoint.chokepoint_score.desc())
-            .limit(10)
-        ).all()
-    )
-    remediations = list(
-        db.scalars(
-            select(AttackPathRemediation)
-            .where(
-                AttackPathRemediation.workspace_id == report.workspace_id,
-                *_period_filters(
-                    AttackPathRemediation.created_at, report.period_start, report.period_end
-                ),
-            )
-            .order_by(AttackPathRemediation.priority_rank.asc())
-            .limit(12)
-        ).all()
-    )
-    detection_filters: list[Any] = [
-        ThreatDetection.workspace_id == report.workspace_id,
-        *_period_filters(ThreatDetection.created_at, report.period_start, report.period_end),
-    ]
-    detections = list(
-        db.scalars(
-            select(ThreatDetection)
-            .where(*detection_filters)
-            .order_by(ThreatDetection.aegis_risk_score.desc())
-        ).all()
-    )
-    models = list(
-        db.scalars(
-            select(MLModelVersion).where(
-                MLModelVersion.workspace_id == report.workspace_id,
-                MLModelVersion.is_active.is_(True),
-            )
-        ).all()
-    )
-    correlation_filters: list[Any] = [
-        ThreatCorrelation.workspace_id == report.workspace_id,
-        *_period_filters(ThreatCorrelation.created_at, report.period_start, report.period_end),
-    ]
-    correlations = list(
-        db.scalars(
-            select(ThreatCorrelation)
-            .where(*correlation_filters)
-            .order_by(ThreatCorrelation.confidence.desc())
-        ).all()
-    )
-    simulation_filters: list[Any] = [
-        SimulationRun.workspace_id == report.workspace_id,
-        SimulationRun.status == "completed",
-        *_period_filters(SimulationRun.created_at, report.period_start, report.period_end),
-    ]
-    simulations = list(
-        db.scalars(
+    if rtype in ("workspace_posture", "attack_path_exposure"):
+        paths = list(
+            db.scalars(
+                select(AttackPath)
+                .where(
+                    AttackPath.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        AttackPath.created_at, report.period_start, report.period_end
+                    ),
+                )
+                .order_by(AttackPath.overall_risk_score.desc())
+            ).all()
+        )
+        remediations = list(
+            db.scalars(
+                select(AttackPathRemediation)
+                .where(
+                    AttackPathRemediation.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        AttackPathRemediation.created_at,
+                        report.period_start,
+                        report.period_end,
+                    ),
+                )
+                .order_by(AttackPathRemediation.priority_rank.asc())
+                .limit(12)
+            ).all()
+        )
+
+    if rtype == "attack_path_exposure":
+        chokepoints = list(
+            db.scalars(
+                select(AttackPathChokepoint)
+                .where(
+                    AttackPathChokepoint.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        AttackPathChokepoint.created_at,
+                        report.period_start,
+                        report.period_end,
+                    ),
+                )
+                .order_by(AttackPathChokepoint.chokepoint_score.desc())
+                .limit(10)
+            ).all()
+        )
+
+    if rtype in ("workspace_posture", "threat_detection_analytics"):
+        detections = list(
+            db.scalars(
+                select(ThreatDetection)
+                .where(
+                    ThreatDetection.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        ThreatDetection.created_at,
+                        report.period_start,
+                        report.period_end,
+                    ),
+                )
+                .order_by(ThreatDetection.aegis_risk_score.desc())
+            ).all()
+        )
+
+    if rtype == "threat_detection_analytics":
+        models = list(
+            db.scalars(
+                select(MLModelVersion).where(
+                    MLModelVersion.workspace_id == report.workspace_id,
+                    MLModelVersion.is_active.is_(True),
+                )
+            ).all()
+        )
+
+    if rtype == "threat_intel_correlation":
+        correlations = list(
+            db.scalars(
+                select(ThreatCorrelation)
+                .where(
+                    ThreatCorrelation.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        ThreatCorrelation.created_at,
+                        report.period_start,
+                        report.period_end,
+                    ),
+                )
+                .order_by(ThreatCorrelation.confidence.desc())
+            ).all()
+        )
+
+    if rtype == "workspace_posture" or (
+        rtype == "simulation_comparison" and report.simulation_id is None
+    ):
+        sim_stmt = (
             select(SimulationRun)
-            .where(*simulation_filters)
+            .where(
+                SimulationRun.workspace_id == report.workspace_id,
+                SimulationRun.status == "completed",
+                *_period_filters(
+                    SimulationRun.created_at, report.period_start, report.period_end
+                ),
+            )
             .order_by(SimulationRun.created_at.desc())
-        ).all()
-    )
-    investigation_filters: list[Any] = [
-        Investigation.workspace_id == report.workspace_id,
-        *_period_filters(Investigation.created_at, report.period_start, report.period_end),
-    ]
-    investigations = list(
-        db.scalars(
-            select(Investigation)
-            .where(*investigation_filters)
-            .order_by(Investigation.updated_at.desc())
-        ).all()
-    )
+        )
+        if rtype == "workspace_posture":
+            sim_stmt = sim_stmt.limit(1)
+        simulations = list(db.scalars(sim_stmt).all())
+
+    if rtype == "workspace_posture" or (
+        rtype == "investigation_report" and report.investigation_id is None
+    ):
+        investigations = list(
+            db.scalars(
+                select(Investigation)
+                .where(
+                    Investigation.workspace_id == report.workspace_id,
+                    *_period_filters(
+                        Investigation.created_at,
+                        report.period_start,
+                        report.period_end,
+                    ),
+                )
+                .order_by(Investigation.updated_at.desc())
+            ).all()
+        )
 
     kev_count = sum(1 for v in vulns if v.is_kev)
     critical_vulns = [v for v in vulns if v.priority_level == "critical"]
@@ -272,7 +322,7 @@ def build_report_payload(
     provenance_sources = sorted(
         {
             "PostgreSQL Asset Inventory",
-            *(str(sc) for v in vulns for sc in (getattr(v, "source_scanners", None) or [])),
+            *(str(v.primary_scanner) for v in vulns if v.primary_scanner),
             *(["CISA KEV"] if kev_count else []),
             *(["FIRST EPSS"] if any(v.epss_probability is not None for v in vulns) else []),
             *(["NetworkX Attack Graph"] if paths else []),
@@ -280,18 +330,17 @@ def build_report_payload(
         }
     )
 
-    rtype = report.report_type
     exec_summary = ""
 
     if rtype == "workspace_posture":
         exec_summary = (
-            f"Workspace '{ws_name}' tracks {len(assets)} active asset(s), {len(vulns)} "
+            f"Workspace '{ws_name}' tracks {asset_count} active asset(s), {len(vulns)} "
             f"canonical vulnerability finding(s) ({kev_count} KEV), {len(paths)} attack path(s), "
             f"{len(detections)} ML detection(s), and {len(investigations)} investigation(s)."
         )
         verified_facts = {
             "summary_metrics": {
-                "active_assets": len(assets),
+                "active_assets": asset_count,
                 "vulnerabilities_total": len(vulns),
                 "critical_vulnerabilities": len(critical_vulns),
                 "high_vulnerabilities": len(high_vulns),
@@ -351,7 +400,7 @@ def build_report_payload(
 
     elif rtype == "vulnerability_remediation":
         exec_summary = (
-            f"Evaluated {len(vulns)} canonical vulnerabilities across {len(assets)} asset(s): "
+            f"Evaluated {len(vulns)} canonical vulnerabilities across {asset_count} asset(s): "
             f"{len(critical_vulns)} critical, {len(high_vulns)} high, {kev_count} CISA KEV."
         )
         triage_breakdown: dict[str, int] = {}

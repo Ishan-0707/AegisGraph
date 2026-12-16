@@ -306,7 +306,16 @@ def sync_workspace_findings_to_canonical(
         select(SecurityFinding).where(*filters).order_by(SecurityFinding.detected_at.asc())
     ).all()
 
+    asset_ids = {sf.asset_id for sf in sec_findings if sf.asset_id is not None}
     asset_cache: dict[uuid.UUID, Asset] = {}
+    if asset_ids:
+        loaded_assets = db.scalars(
+            select(Asset).where(
+                Asset.workspace_id == workspace_id,
+                Asset.id.in_(asset_ids),
+            )
+        ).all()
+        asset_cache = {asset.id: asset for asset in loaded_assets}
     vulns_by_id: dict[uuid.UUID, VulnerabilityFinding] = {}
     created_count = 0
 

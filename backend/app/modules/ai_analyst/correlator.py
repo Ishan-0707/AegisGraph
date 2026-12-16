@@ -197,6 +197,7 @@ def execute_workspace_correlation(
     run: CorrelationSyncRun,
     include_external_refresh: bool = False,
     stix_transport: httpx.AsyncBaseTransport | None = None,
+    raise_on_error: bool = False,
 ) -> CorrelationSyncRun:
     """Correlate external threat intel catalogs with workspace vulns, ML, and attack paths."""
     settings = get_settings()
@@ -740,6 +741,8 @@ def execute_workspace_correlation(
         db.refresh(run)
         return run
     except Exception as exc:  # noqa: BLE001
+        if raise_on_error:
+            raise
         db.rollback()
         run.status = "failed"
         run.error_message = str(exc)[:1000]

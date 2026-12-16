@@ -11,8 +11,10 @@ import httpx
 from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings, get_settings
+from app.core.exceptions import AppError
 from app.modules.ai_analyst.correlator import (
     compute_intel_freshness,
     execute_workspace_correlation,
@@ -151,14 +153,37 @@ def trigger_correlation_run(
     if payload.run_async:
         from app.modules.ai_analyst.tasks import run_intel_correlation_task
 
-        task = run_intel_correlation_task.delay(
-            str(run.id),
-            str(workspace_id),
-            payload.include_external_refresh,
-        )
-        run.celery_task_id = task.id
-        db.commit()
-        db.refresh(run)
+        try:
+            task = run_intel_correlation_task.delay(
+                str(run.id),
+                str(workspace_id),
+                payload.include_external_refresh,
+            )
+            run.celery_task_id = task.id
+            db.commit()
+            db.refresh(run)
+        except Exception as exc:  # noqa: BLE001
+            run.status = "failed"
+            run.error_message = f"Failed to enqueue correlation task: {type(exc).__name__}"
+            run.completed_at = datetime.now(UTC)
+            record_audit_event(
+                db,
+                action="intel.correlation.dispatch_failed",
+                resource_type="correlation_sync_run",
+                resource_id=str(run.id),
+                outcome="failure",
+                workspace_id=workspace_id,
+                actor_user_id=actor_user_id,
+                actor_email=actor_email,
+                metadata={"error_type": type(exc).__name__},
+                ip_address=ip_address,
+            )
+            db.commit()
+            raise AppError(
+                "Unable to enqueue threat intelligence correlation task.",
+                code="correlation_dispatch_failed",
+                status_code=503,
+            ) from exc
     else:
         run = execute_workspace_correlation(
             db,
@@ -358,6 +383,33 @@ def trigger_knowledge_reindex(
     if payload.run_async:
         from app.modules.ai_analyst.tasks import reindex_knowledge_task
 
+        try:
+            task = reindex_knowledge_task.delay(
+                str(workspace_id),
+                str(actor_user_id) if actor_user_id else None,
+                actor_email,
+                ip_address,
+            )
+        except Exception as exc:  # noqa: BLE001
+            record_audit_event(
+                db,
+                action="analyst.knowledge.reindex.dispatch_failed",
+                resource_type="knowledge_embedding",
+                resource_id=str(workspace_id),
+                outcome="failure",
+                workspace_id=workspace_id,
+                actor_user_id=actor_user_id,
+                actor_email=actor_email,
+                metadata={"error_type": type(exc).__name__, "run_async": True},
+                ip_address=ip_address,
+                commit=True,
+            )
+            raise AppError(
+                "Unable to enqueue knowledge reindex task.",
+                code="reindex_dispatch_failed",
+                status_code=503,
+            ) from exc
+
         record_audit_event(
             db,
             action="analyst.knowledge.reindex.initiated",
@@ -367,15 +419,9 @@ def trigger_knowledge_reindex(
             workspace_id=workspace_id,
             actor_user_id=actor_user_id,
             actor_email=actor_email,
-            metadata={"run_async": True},
+            metadata={"run_async": True, "celery_task_id": str(task.id)},
             ip_address=ip_address,
             commit=True,
-        )
-        task = reindex_knowledge_task.delay(
-            str(workspace_id),
-            str(actor_user_id) if actor_user_id else None,
-            actor_email,
-            ip_address,
         )
         return ReindexKnowledgeResponse(
             workspace_id=workspace_id,
@@ -569,20 +615,24 @@ def _extract_recommendations(text: str, chunks: list[RetrievedChunk]) -> list[di
     return recs
 
 
-async def ask_analyst_question(
+def _prepare_analyst_question(
     db: Session,
     *,
     workspace_id: uuid.UUID,
     session_id: uuid.UUID,
     actor_user_id: uuid.UUID | None,
-    actor_email: str | None,
     payload: AskAnalystRequest,
-    llm_transport: httpx.AsyncBaseTransport | None = None,
-    settings: Settings | None = None,
-    ip_address: str | None = None,
-) -> AnalystAskResponse:
-    """Retrieve grounded workspace evidence and answer via OpenRouter or fallback."""
-    settings = settings or get_settings()
+    settings: Settings,
+    skip_rate_limit: bool = False,
+) -> tuple[
+    AnalystSession | None,
+    AnalystMessage | None,
+    str,
+    list[RetrievedChunk],
+    list[AnalystCitation],
+    list[dict[str, str]],
+    str | None,
+]:
     sess = db.scalar(
         select(AnalystSession).where(
             AnalystSession.workspace_id == workspace_id,
@@ -590,20 +640,14 @@ async def ask_analyst_question(
         )
     )
     if sess is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Analyst session not found in workspace.",
-        )
+        return None, None, "", [], [], [], "Analyst session not found in workspace."
 
-    if not check_analyst_rate_limit(
+    if not skip_rate_limit and not check_analyst_rate_limit(
         settings,
         workspace_id=str(workspace_id),
         user_id=str(actor_user_id or "anonymous"),
     ):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Analyst query rate limit exceeded. Wait a moment before asking again.",
-        )
+        return None, None, "", [], [], [], "Analyst query rate limit exceeded."
 
     safe_q, _ = sanitize_untrusted_text(payload.question, max_len=2000)
     user_msg = AnalystMessage(
@@ -636,35 +680,9 @@ async def ask_analyst_question(
         focus_entity_type=sess.focus_entity_type,
         focus_entity_id=sess.focus_entity_id,
     )
-
     citations = [_citation_from_chunk(c) for c in chunks]
-    citation_dicts = [c.model_dump() for c in citations]
-
-    started = time.perf_counter()
-    provider = build_llm_provider(settings, transport=llm_transport)
-
-    if not chunks:
-        answer_text = (
-            "### Insufficient Workspace Evidence\n\n"
-            "No indexed assets, vulnerabilities, attack paths, ML detections, or threat "
-            "correlations in this workspace matched your query above the relevance threshold.\n\n"
-            "Try ingesting security scans, running vulnerability enrichment or ML detection, "
-            "or clicking **Reindex Knowledge Base** before re-asking."
-        )
-        mode = "insufficient_evidence"
-        provider_name = "grounding_guard"
-        model_name = "deterministic"
-        grounding = {
-            "valid_citation_ids": [],
-            "unknown_citation_ids": [],
-            "ungrounded_cves": [],
-            "ungrounded_attack_techniques": [],
-            "grounding_passed": True,
-        }
-        recs: list[dict[str, str]] = []
-        confidence = 0.0
-        usage: dict[str, Any] = {}
-    else:
+    prompt_messages: list[dict[str, str]] = []
+    if chunks:
         prior_msgs = list(
             db.scalars(
                 select(AnalystMessage)
@@ -681,7 +699,140 @@ async def ask_analyst_question(
             chunks=chunks,
             history=history_pairs,
         )
+    return sess, user_msg, safe_q, chunks, citations, prompt_messages, None
 
+
+def _finalize_analyst_answer(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    sess: AnalystSession,
+    user_msg: AnalystMessage,
+    safe_q: str,
+    chunks: list[RetrievedChunk],
+    citations: list[AnalystCitation],
+    answer_text: str,
+    mode: str,
+    provider_name: str,
+    model_name: str,
+    grounding: dict[str, Any],
+    recs: list[dict[str, str]],
+    usage: dict[str, Any],
+    started: float,
+    actor_user_id: uuid.UUID | None,
+    actor_email: str | None,
+    ip_address: str | None,
+    streaming: bool = False,
+) -> tuple[AnalystSession, AnalystMessage, AnalystMessage]:
+    confidence = (
+        round(min(0.95, max(0.25, max(c.relevance_score for c in chunks))), 3) if chunks else 0.0
+    )
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    asst_msg = AnalystMessage(
+        workspace_id=workspace_id,
+        session_id=sess.id,
+        role="assistant",
+        content=answer_text,
+        response_mode=mode,
+        provider_name=provider_name,
+        model_name=model_name,
+        citations_json=[c.model_dump() for c in citations],
+        grounding_summary_json=grounding,
+        recommendations_json=recs,
+        confidence=confidence,
+        latency_ms=latency_ms,
+        token_usage_json=usage,
+    )
+    db.add(asst_msg)
+    sess.summary_text = f"Latest query: {safe_q[:140]} ({len(citations)} citation(s), {mode})"
+    db.flush()
+
+    meta: dict[str, Any] = {
+        "response_mode": mode,
+        "citations_count": len(citations),
+        "grounding_passed": grounding.get("grounding_passed"),
+    }
+    if streaming:
+        meta["streaming"] = True
+
+    record_audit_event(
+        db,
+        action="analyst.question.answered",
+        resource_type="analyst_session",
+        resource_id=str(sess.id),
+        outcome="success",
+        workspace_id=workspace_id,
+        actor_user_id=actor_user_id,
+        actor_email=actor_email,
+        metadata=meta,
+        ip_address=ip_address,
+        commit=True,
+    )
+    db.refresh(sess)
+    db.refresh(user_msg)
+    db.refresh(asst_msg)
+    return sess, user_msg, asst_msg
+
+
+async def ask_analyst_question(
+    db: Session,
+    *,
+    workspace_id: uuid.UUID,
+    session_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None,
+    actor_email: str | None,
+    payload: AskAnalystRequest,
+    llm_transport: httpx.AsyncBaseTransport | None = None,
+    settings: Settings | None = None,
+    ip_address: str | None = None,
+) -> AnalystAskResponse:
+    """Retrieve grounded workspace evidence and answer via OpenRouter or fallback."""
+    settings = settings or get_settings()
+    sess, user_msg, safe_q, chunks, citations, prompt_messages, prep_error = (
+        await run_in_threadpool(
+            _prepare_analyst_question,
+            db,
+            workspace_id=workspace_id,
+            session_id=session_id,
+            actor_user_id=actor_user_id,
+            payload=payload,
+            settings=settings,
+            skip_rate_limit=False,
+        )
+    )
+    if prep_error == "Analyst session not found in workspace.":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=prep_error)
+    if prep_error == "Analyst query rate limit exceeded.":
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Analyst query rate limit exceeded. Wait a moment before asking again.",
+        )
+    assert sess is not None and user_msg is not None
+
+    started = time.perf_counter()
+    provider = build_llm_provider(settings, transport=llm_transport)
+
+    if not chunks:
+        answer_text = (
+            "### Insufficient Workspace Evidence\n\n"
+            "No indexed assets, vulnerabilities, attack paths, ML detections, or threat "
+            "correlations in this workspace matched your query above the relevance threshold.\n\n"
+            "Try ingesting security scans, running vulnerability enrichment or ML detection, "
+            "or clicking **Reindex Knowledge Base** before re-asking."
+        )
+        mode = "insufficient_evidence"
+        provider_name = "grounding_guard"
+        model_name = "deterministic"
+        grounding: dict[str, Any] = {
+            "valid_citation_ids": [],
+            "unknown_citation_ids": [],
+            "ungrounded_cves": [],
+            "ungrounded_attack_techniques": [],
+            "grounding_passed": True,
+        }
+        recs: list[dict[str, str]] = []
+        usage: dict[str, Any] = {}
+    else:
         if provider.is_configured():
             try:
                 llm_res = await provider.generate(
@@ -719,49 +870,28 @@ async def ask_analyst_question(
             model_name = "extractive-grounded-v1"
             usage = {}
 
-        top_rel = max(c.relevance_score for c in chunks)
-        confidence = round(min(0.95, max(0.25, top_rel)), 3)
-
-    latency_ms = round((time.perf_counter() - started) * 1000)
-    asst_msg = AnalystMessage(
+    sess, user_msg, asst_msg = await run_in_threadpool(
+        _finalize_analyst_answer,
+        db,
         workspace_id=workspace_id,
-        session_id=sess.id,
-        role="assistant",
-        content=answer_text,
-        response_mode=mode,
+        sess=sess,
+        user_msg=user_msg,
+        safe_q=safe_q,
+        chunks=chunks,
+        citations=citations,
+        answer_text=answer_text,
+        mode=mode,
         provider_name=provider_name,
         model_name=model_name,
-        citations_json=citation_dicts,
-        grounding_summary_json=grounding,
-        recommendations_json=recs,
-        confidence=confidence,
-        latency_ms=latency_ms,
-        token_usage_json=usage,
-    )
-    db.add(asst_msg)
-    sess.summary_text = f"Latest query: {safe_q[:140]} ({len(citations)} citation(s), {mode})"
-    db.flush()
-
-    record_audit_event(
-        db,
-        action="analyst.question.answered",
-        resource_type="analyst_session",
-        resource_id=str(sess.id),
-        outcome="success",
-        workspace_id=workspace_id,
+        grounding=grounding,
+        recs=recs,
+        usage=usage,
+        started=started,
         actor_user_id=actor_user_id,
         actor_email=actor_email,
-        metadata={
-            "response_mode": mode,
-            "citations_count": len(citations),
-            "grounding_passed": grounding.get("grounding_passed"),
-        },
         ip_address=ip_address,
-        commit=True,
+        streaming=False,
     )
-    db.refresh(sess)
-    db.refresh(user_msg)
-    db.refresh(asst_msg)
     return AnalystAskResponse(
         session=AnalystSessionOut.model_validate(sess),
         user_message=AnalystMessageOut.model_validate(user_msg),
@@ -786,56 +916,22 @@ async def stream_analyst_question(
 ) -> AsyncIterator[str]:
     """Stream provider tokens and persist one grounded assistant message at completion."""
     settings = settings or get_settings()
-    sess = db.scalar(
-        select(AnalystSession).where(
-            AnalystSession.workspace_id == workspace_id,
-            AnalystSession.id == session_id,
+    sess, user_msg, safe_q, chunks, citations, prompt_messages, prep_error = (
+        await run_in_threadpool(
+            _prepare_analyst_question,
+            db,
+            workspace_id=workspace_id,
+            session_id=session_id,
+            actor_user_id=actor_user_id,
+            payload=payload,
+            settings=settings,
+            skip_rate_limit=skip_rate_limit,
         )
     )
-    if sess is None:
-        yield 'event: error\ndata: {"message":"Analyst session not found in workspace."}\n\n'
+    if prep_error is not None or sess is None or user_msg is None:
+        yield f"event: error\ndata: {json.dumps({'message': prep_error or 'Invalid session.'})}\n\n"
         return
 
-    if not skip_rate_limit and not check_analyst_rate_limit(
-        settings,
-        workspace_id=str(workspace_id),
-        user_id=str(actor_user_id or "anonymous"),
-    ):
-        yield 'event: error\ndata: {"message":"Analyst query rate limit exceeded."}\n\n'
-        return
-
-    safe_q, _ = sanitize_untrusted_text(payload.question, max_len=2000)
-    user_msg = AnalystMessage(
-        workspace_id=workspace_id,
-        session_id=sess.id,
-        role="user",
-        content=safe_q,
-        response_mode="llm",
-    )
-    db.add(user_msg)
-    db.flush()
-
-    indexed_count = int(
-        db.scalar(
-            select(func.count(KnowledgeEmbedding.id)).where(
-                KnowledgeEmbedding.workspace_id == workspace_id
-            )
-        )
-        or 0
-    )
-    if indexed_count == 0 and payload.auto_reindex_if_empty:
-        reindex_workspace_knowledge(db, workspace_id=workspace_id)
-
-    chunks = retrieve_workspace_evidence(
-        db,
-        workspace_id=workspace_id,
-        query=safe_q,
-        top_k=payload.top_k,
-        min_relevance=payload.min_relevance,
-        focus_entity_type=sess.focus_entity_type,
-        focus_entity_id=sess.focus_entity_id,
-    )
-    citations = [_citation_from_chunk(c) for c in chunks]
     yield f"event: citations\ndata: {json.dumps([c.model_dump() for c in citations])}\n\n"
 
     started = time.perf_counter()
@@ -853,6 +949,7 @@ async def stream_analyst_question(
         "grounding_passed": True,
     }
     recs: list[dict[str, str]] = []
+    accumulated_was_streamed = False
 
     if not chunks:
         accumulated = (
@@ -874,22 +971,6 @@ async def stream_analyst_question(
         model_name = "extractive-grounded-v1"
         accumulated_was_streamed = False
     else:
-        prior_msgs = list(
-            db.scalars(
-                select(AnalystMessage)
-                .where(
-                    AnalystMessage.session_id == sess.id,
-                    AnalystMessage.id != user_msg.id,
-                )
-                .order_by(AnalystMessage.created_at.asc())
-            ).all()
-        )
-        history_pairs = [(m.role, m.content) for m in prior_msgs[-6:]]
-        prompt_messages = build_analyst_messages(
-            question=safe_q,
-            chunks=chunks,
-            history=history_pairs,
-        )
         try:
             sentence_buffer = ""
             async for token in provider.stream_generate(
@@ -953,45 +1034,28 @@ async def stream_analyst_question(
         accumulated = audited_text
 
     recs = recs or _extract_recommendations(accumulated, chunks)
-    asst_msg = AnalystMessage(
+    sess, _, asst_msg = await run_in_threadpool(
+        _finalize_analyst_answer,
+        db,
         workspace_id=workspace_id,
-        session_id=sess.id,
-        role="assistant",
-        content=accumulated,
-        response_mode=mode,
+        sess=sess,
+        user_msg=user_msg,
+        safe_q=safe_q,
+        chunks=chunks,
+        citations=citations,
+        answer_text=accumulated,
+        mode=mode,
         provider_name=provider_name,
         model_name=model_name,
-        citations_json=[c.model_dump() for c in citations],
-        grounding_summary_json=grounding,
-        recommendations_json=recs,
-        confidence=(
-            round(min(0.95, max(0.25, max(c.relevance_score for c in chunks)))) if chunks else 0.0
-        ),
-        latency_ms=round((time.perf_counter() - started) * 1000),
-        token_usage_json=usage,
-    )
-    db.add(asst_msg)
-    sess.summary_text = f"Latest query: {safe_q[:140]} ({len(citations)} citation(s), {mode})"
-    db.flush()
-    record_audit_event(
-        db,
-        action="analyst.question.answered",
-        resource_type="analyst_session",
-        resource_id=str(sess.id),
-        outcome="success",
-        workspace_id=workspace_id,
+        grounding=grounding,
+        recs=recs,
+        usage=usage,
+        started=started,
         actor_user_id=actor_user_id,
         actor_email=actor_email,
-        metadata={
-            "response_mode": mode,
-            "citations_count": len(citations),
-            "grounding_passed": grounding.get("grounding_passed"),
-            "streaming": True,
-        },
         ip_address=ip_address,
-        commit=True,
+        streaming=True,
     )
-    db.refresh(asst_msg)
     done_payload = {
         "session": AnalystSessionOut.model_validate(sess).model_dump(mode="json"),
         "assistant_message": AnalystMessageOut.model_validate(asst_msg).model_dump(mode="json"),
